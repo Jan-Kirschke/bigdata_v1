@@ -43,7 +43,7 @@ class Phase1Tests(unittest.TestCase):
             info = inspect_image(p, "jacket/bad.jpg")
             self.assertFalse(info["is_valid_jpg"])
             kinds = {k for _, k, _ in info["issues"]}
-            self.assertEqual(kinds, {"missing_eoi", "low_resolution", "non_rgb_channels"})
+            self.assertTrue({"missing_eoi", "low_resolution", "non_rgb_channels"} <= kinds)
 
         groups, dup_issues = find_duplicates({"abc": ["jacket/a.jpg", "other/b.jpg"]})
         self.assertEqual(len(groups), 1)

@@ -94,7 +94,7 @@ def dhash_hex(path: Path) -> str | None:
         return None
     with Image.open(path) as im:
         im = im.convert("L").resize((9, 8))
-        px = list(im.getdata())
+        px = list(im.get_flattened_data() if hasattr(im, "get_flattened_data") else im.getdata())
     bits = 0
     for row in range(8):
         off = row * 9

@@ -1,6 +1,6 @@
 # Phase 1 – Fit-for-Training Audit (`dataset_05`)
 
-- **Pillow aktiv (Pixel-Decode & dHash):** Nein (nur Header/MD5 via Stdlib)
+- **Pillow aktiv (Pixel-Decode & dHash):** Ja
 - **Unerwartete Root-Dateien:** .DS_Store
 
 ## 1. Klassenverteilung (Soll laut README: ~300)
@@ -19,15 +19,18 @@
 
 ## 3. Auffälligkeiten & Duplikate
 
-- **Geloggte Befunde in `issues.csv`:** 34
+- **Geloggte Befunde in `issues.csv`:** 62
 - **Exakte MD5-Duplikatgruppen:** 8
-- **Near-Duplicates (dHash):** nicht geprüft (`pip install pillow` für Pixel-Check).
+- **Exakte dHash-Near-Duplicate-Gruppen:** 11
 
 | Befund-Typ | Anzahl |
 |---|---:|
+| `near_dup_same_class` | 18 |
 | `exact_dup_same_class` | 16 |
 | `non_rgb_channels` | 8 |
+| `near_dup_cross_class` | 7 |
 | `low_resolution` | 4 |
 | `missing_eoi` | 3 |
+| `pillow_decode_error` | 3 |
 | `non_jpg_file` | 2 |
 | `root_unexpected_file` | 1 |
