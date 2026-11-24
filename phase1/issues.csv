@@ -1,0 +1,35 @@
+rel_path,issue_type,detail
+.DS_Store,root_unexpected_file,Nicht-README-Datei im Root
+blazer/RS2-1200332.jpg,low_resolution,82x110
+blazer/RS2-1200361.jpg,non_rgb_channels,channels=4 (z. B. CMYK/Gray)
+hoodie/RS2-1200407.jpg,non_rgb_channels,channels=4 (z. B. CMYK/Gray)
+hoodie/RS2-1200408.jpg,non_rgb_channels,channels=4 (z. B. CMYK/Gray)
+hoodie/RS2-1200464.jpg,missing_eoi,"size=17991 B, dims=330x440, ch=3"
+hoodie/RS2-1200482.jpg,non_rgb_channels,channels=4 (z. B. CMYK/Gray)
+jacket/.DS_Store,non_jpg_file,"Endung=(keine), 6148 B"
+jacket/IMG_0815.HEIC,non_jpg_file,"Endung=.HEIC, 60024 B"
+jacket/RS2-1200104.jpg,non_rgb_channels,channels=4 (z. B. CMYK/Gray)
+jacket/RS2-1200132.jpg,missing_eoi,"size=14376 B, dims=330x440, ch=3"
+jacket/RS2-1200134.jpg,low_resolution,82x110
+jacket/RS2-1200150.jpg,non_rgb_channels,channels=4 (z. B. CMYK/Gray)
+jacket/RS2-1200188.jpg,missing_eoi,"size=17917 B, dims=330x440, ch=3"
+jacket/RS2-1200233.jpg,non_rgb_channels,channels=4 (z. B. CMYK/Gray)
+jacket/RS2-1200294.jpg,non_rgb_channels,channels=4 (z. B. CMYK/Gray)
+other/RS2-1200673.jpg,low_resolution,82x110
+other/RS2-1200697.jpg,low_resolution,82x110
+jacket/RS2-1200021 (2).jpg,exact_dup_same_class,jacket/RS2-1200021 (2).jpg | jacket/RS2-1200021.jpg
+jacket/RS2-1200021.jpg,exact_dup_same_class,jacket/RS2-1200021 (2).jpg | jacket/RS2-1200021.jpg
+jacket/RS2-1200030 - Kopie.jpg,exact_dup_same_class,jacket/RS2-1200030 - Kopie.jpg | jacket/RS2-1200030.jpg
+jacket/RS2-1200030.jpg,exact_dup_same_class,jacket/RS2-1200030 - Kopie.jpg | jacket/RS2-1200030.jpg
+jacket/RS2-1200072.jpg,exact_dup_same_class,jacket/RS2-1200072.jpg | jacket/RS2-1200895.jpg
+jacket/RS2-1200895.jpg,exact_dup_same_class,jacket/RS2-1200072.jpg | jacket/RS2-1200895.jpg
+jacket/RS2-1200083 - Kopie.jpg,exact_dup_same_class,jacket/RS2-1200083 - Kopie.jpg | jacket/RS2-1200083.jpg
+jacket/RS2-1200083.jpg,exact_dup_same_class,jacket/RS2-1200083 - Kopie.jpg | jacket/RS2-1200083.jpg
+jacket/RS2-1200089 (1).jpg,exact_dup_same_class,jacket/RS2-1200089 (1).jpg | jacket/RS2-1200089.jpg
+jacket/RS2-1200089.jpg,exact_dup_same_class,jacket/RS2-1200089 (1).jpg | jacket/RS2-1200089.jpg
+jacket/RS2-1200094 - Kopie.jpg,exact_dup_same_class,jacket/RS2-1200094 - Kopie.jpg | jacket/RS2-1200094.jpg
+jacket/RS2-1200094.jpg,exact_dup_same_class,jacket/RS2-1200094 - Kopie.jpg | jacket/RS2-1200094.jpg
+jacket/RS2-1200144 Kopie.jpg,exact_dup_same_class,jacket/RS2-1200144 Kopie.jpg | jacket/RS2-1200144.jpg
+jacket/RS2-1200144.jpg,exact_dup_same_class,jacket/RS2-1200144 Kopie.jpg | jacket/RS2-1200144.jpg
+jacket/RS2-1200226.jpg,exact_dup_same_class,jacket/RS2-1200226.jpg | jacket/RS2-1200896.jpg
+jacket/RS2-1200896.jpg,exact_dup_same_class,jacket/RS2-1200226.jpg | jacket/RS2-1200896.jpg

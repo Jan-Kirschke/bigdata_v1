@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+
+# Raw binary dataset images (keep README.txt tracked)
+dataset_05/*
+!dataset_05/README.txt
+
+# Generated ML artifacts & model weights
+runs/
+*.pt
+*.pth
+*.onnx
+
+# Frontend (dashboard/)
+node_modules/
+dashboard/dist/
