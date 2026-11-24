@@ -8,11 +8,11 @@ Verify whether `dataset_05` photos are technically sound, deduplicated, and visu
 
 ### Requirement: Technical Image & Metadata Inspection
 
-The audit module (`phase1/audit.py`) SHALL inspect every file in `dataset_05` without external dependencies (with optional Pillow pixel decoding) and report class counts, image dimensions, channel counts, and structural JPEG defects.
+The audit module (`src/efc/audit/audit.py`) SHALL inspect every file in `dataset_05` without external dependencies (with optional Pillow pixel decoding) and report class counts, image dimensions, channel counts, and structural JPEG defects.
 
 #### Scenario: Dataset scan detects format, resolution, channel, and header defects
-- **WHEN** `scan_dataset(dataset_dir)` or `python phase1/audit.py` runs on `dataset_05`
-- **THEN** non-image root files (except `README.txt`), non-`.jpg` files (e.g. `.HEIC`), invalid/truncated JPEG markers, missing EOI markers, low-resolution images (`< 200px`), and non-RGB channel counts (`!= 3`, e.g. CMYK) MUST be recorded in `issues.csv` and summarized in `report.md` and terminal output.
+- **WHEN** `scan_dataset(dataset_dir)` or `python -m efc.audit` runs on `dataset_05`
+- **THEN** non-image root files (except `README.txt`), non-`.jpg` files (e.g. `.HEIC`), invalid/truncated JPEG markers, missing EOI markers, low-resolution images (`< 200px`), and non-RGB channel counts (`!= 3`, e.g. CMYK) MUST be recorded in `reports/issues.csv` and summarized in `reports/report.md` and terminal output.
 
 ### Requirement: Exact & Near Duplicate Detection
 
@@ -24,8 +24,8 @@ The audit module SHALL detect duplicate images via MD5 hashes (and 64-bit dHash 
 
 ### Requirement: Modular Function API & Visual Audit Gallery
 
-Phase 1 functions (`inspect_image`, `find_duplicates`, `scan_dataset`, `run_audit`, `load_flagged_images`, `sample_class_images`, `build_gallery`) SHALL be importable and runnable independently of the CLI.
+Audit functions (`inspect_image`, `find_duplicates`, `scan_dataset`, `run_audit`, `load_flagged_images`, `sample_class_images`, `build_gallery`) SHALL be importable from `efc.audit` and runnable independently of the CLI.
 
 #### Scenario: Visual gallery highlights flagged images alongside class samples
-- **WHEN** `build_gallery(...)` or `python phase1/gallery.py` runs
-- **THEN** a standalone `gallery.html` MUST be generated containing all flagged `.jpg` entries from `issues.csv` plus seeded random samples per class.
+- **WHEN** `build_gallery(...)` or `python -m efc.audit.gallery` runs
+- **THEN** a standalone `reports/gallery.html` MUST be generated containing all flagged `.jpg` entries from `reports/issues.csv` plus seeded random samples per class.
