@@ -21,3 +21,11 @@ The splitter SHALL assign train/val/test splits strictly before augmentation or 
 #### Scenario: Frozen test split prevents leakage and enables fair comparison
 - **WHEN** `assign_splits()` generates `splits/test.csv` from cleaned items
 - **THEN** no `md5` or `dhash` group MAY span across `train`, `val`, and `test`, and subsequent experiment runs MUST evaluate against the same frozen `splits/test.csv`.
+
+### Requirement: Non-Destructive Human-Verified Label Overrides
+
+Phase 2 (`src/efc/clean_split/`) SHALL support an optional `splits/label_overrides.csv` manifest (`rel_path,corrected_label,action,note`) to apply human-verified `relabel` or `drop` decisions without altering `dataset_05/`.
+
+#### Scenario: Applying train/val overrides while protecting frozen test evaluation
+- **WHEN** `RunConfig.label_overrides_csv` is provided to `run_pipeline()`
+- **THEN** `relabel` and `drop` actions MUST update only manifest rows in memory (`dataset_05/` untouched), and rows belonging to `splits/test.csv` MUST remain unmodified by default (`allow_test_overrides=False`) to prevent model-driven evaluation bias.
