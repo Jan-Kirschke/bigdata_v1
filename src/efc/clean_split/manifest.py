@@ -6,8 +6,6 @@ import csv
 from pathlib import Path
 from typing import Any
 
-from ..audit import inspect_image
-
 CLASSES = ("blazer", "hoodie", "jacket", "other")
 MANIFEST_FIELDS = [
     "rel_path",
@@ -66,6 +64,8 @@ def _assign_group_ids(rows: list[dict[str, Any]]) -> None:
 
 def build_manifest(dataset_dir: Path, min_dim: int = 200) -> list[dict[str, Any]]:
     """Scans dataset_dir read-only and returns one manifest dict per class file."""
+    from ..audit.audit import inspect_image
+
     classes = sorted(p.name for p in dataset_dir.iterdir() if p.is_dir() and not p.name.startswith("."))
     rows: list[dict[str, Any]] = []
     for cls in classes:

@@ -16,6 +16,7 @@ dataset_05/*
 
 # Generated ML artifacts, HTML galleries & model weights
 reports/gallery.html
+reports/label_suspects.html
 runs/
 *.pt
 *.pth

@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .clean_split import CLASSES, apply_clean_strategy, assign_splits, build_manifest
+from .clean_split import CLASSES, apply_clean_strategy, apply_label_overrides, assign_splits, build_manifest
 from .evaluation import evaluate_predictions, format_run_terminal, sweep_thresholds, write_run_artifacts
 from .training import ManifestImageDataset, build_transforms, train_model
 
@@ -20,6 +20,8 @@ class RunConfig:
     splits_dir: Path = Path("splits")
     runs_dir: Path = Path("runs")
     clean_strategy: str = "dedupe_md5"
+    label_overrides_csv: Path | None = None
+    allow_test_overrides: bool = False
     split_seed: int = 42
     backbone: str = "resnet18"
     loss: str = "weighted_ce"
@@ -39,6 +41,11 @@ def run_pipeline(config: RunConfig, *, verbose: bool = True) -> dict[str, Any]:
     cleaned = apply_clean_strategy(raw_manifest, strategy=config.clean_strategy)
     frozen_test_csv = config.splits_dir / "test.csv"
     split_rows = assign_splits(cleaned, frozen_test_csv=frozen_test_csv, seed=config.split_seed)
+    split_rows = apply_label_overrides(
+        split_rows,
+        config.label_overrides_csv,
+        allow_test_overrides=config.allow_test_overrides,
+    )
 
     split_counts = dict(Counter(r["split"] for r in split_rows))
     train_rows = [r for r in split_rows if r["split"] == "train"]
@@ -76,8 +83,8 @@ def run_pipeline(config: RunConfig, *, verbose: bool = True) -> dict[str, Any]:
     run_id = f"{stamp}_{config.run_name}_{config.backbone}_{config.loss}"
 
     cfg_dict = asdict(config)
-    for key in ("dataset_dir", "splits_dir", "runs_dir"):
-        cfg_dict[key] = str(cfg_dict[key])
+    for key in ("dataset_dir", "splits_dir", "runs_dir", "label_overrides_csv"):
+        cfg_dict[key] = str(cfg_dict[key]) if cfg_dict[key] is not None else None
 
     payload = {
         "run_id": run_id,

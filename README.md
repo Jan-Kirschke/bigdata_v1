@@ -37,10 +37,11 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e . --no-deps
 ```
 
-### 2. Phase 1: Daten-Audit & visuelle Stichprobe
+### 2. Phase 1: Daten-Audit, visuelle Stichprobe & Smart Label-Audit
 ```powershell
 .\.venv\Scripts\python.exe -m efc.audit
 .\.venv\Scripts\python.exe -m efc.audit.gallery
+.\.venv\Scripts\python.exe -m efc.audit.label_audit --top 40
 ```
 
 ### 3. Phase 2–4: Pipeline testen & Experiment starten

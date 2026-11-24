@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import csv
 from copy import deepcopy
+from pathlib import Path
 from typing import Any, Callable
+
+from .manifest import CLASSES
 
 CleanerFn = Callable[[list[dict[str, Any]]], None]
 
@@ -89,3 +93,41 @@ def apply_clean_strategy(rows: list[dict[str, Any]], strategy: str = "dedupe_md5
     for step_name in CLEAN_STRATEGIES[strategy]:
         CLEANERS[step_name](cleaned)
     return cleaned
+
+
+def apply_label_overrides(
+    rows: list[dict[str, Any]],
+    overrides_csv: Path | None,
+    *,
+    allow_test_overrides: bool = False,
+) -> list[dict[str, Any]]:
+    """Applies human-verified relabel/drop entries without mutating dataset_05/ or biased test splits."""
+    updated = deepcopy(rows)
+    if overrides_csv is None or not overrides_csv.exists():
+        return updated
+
+    overrides: dict[str, tuple[str, str]] = {}
+    with overrides_csv.open(newline="", encoding="utf-8") as f:
+        for raw in csv.DictReader(f):
+            rel = raw["rel_path"].strip()
+            action = raw["action"].strip().lower()
+            corrected = raw.get("corrected_label", "").strip()
+            if action not in ("relabel", "drop"):
+                raise ValueError(f"Invalid override action '{action}' for {rel}")
+            if action == "relabel" and corrected not in CLASSES:
+                raise ValueError(f"Invalid corrected_label '{corrected}' for {rel}")
+            overrides[rel] = (action, corrected)
+
+    for row in updated:
+        if row["rel_path"] not in overrides:
+            continue
+        if row["split"] == "test" and not allow_test_overrides:
+            continue
+        action, corrected = overrides[row["rel_path"]]
+        if action == "drop":
+            row["keep"] = False
+            row["drop_reason"] = "label_override_drop"
+            row["split"] = "dropped"
+        elif action == "relabel":
+            row["label"] = corrected
+    return updated
