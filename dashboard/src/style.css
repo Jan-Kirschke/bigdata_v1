@@ -119,3 +119,39 @@ tr:hover td { background: #f9fbff; }
 .prob-bar-wrap { flex: 1; height: 6px; background: #e2e8f0; border-radius: 3px; overflow: hidden; }
 .prob-bar { height: 100%; background: var(--accent); }
 .empty { padding: 32px; text-align: center; color: var(--muted); }
+
+.audit-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+.save-status { font-weight: 600; color: var(--good); }
+.save-status.err { color: var(--bad); }
+.err-card.decided-relabel { border-color: #16a34a; box-shadow: 0 0 0 1px #16a34a; }
+.err-card.decided-drop { border-color: #dc2626; box-shadow: 0 0 0 1px #dc2626; opacity: 0.85; }
+.err-card.decided-keep { border-color: #64748b; opacity: 0.82; }
+.badge-ok { background: #dcfce7; color: var(--good); }
+.badge-keep { background: #e2e8f0; color: #334155; }
+.audit-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.btn-sm {
+  padding: 5px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: #fff;
+  cursor: pointer;
+}
+.btn-sm:hover { background: #f8fafc; }
+.btn-confirm { border-color: #16a34a; color: #15803d; }
+.btn-confirm.active { background: #15803d; color: #fff; }
+.btn-reject { border-color: #64748b; color: #334155; }
+.btn-reject.active { background: #334155; color: #fff; }
+.btn-drop { border-color: #dc2626; color: #b91c1c; }
+.btn-drop.active { background: #b91c1c; color: #fff; }
+.audit-select { font-size: 11px; padding: 4px 6px; width: 100%; margin-top: 6px; }

@@ -56,6 +56,7 @@ class SmartLabelAuditTests(unittest.TestCase):
             {"rel_path": "blazer/a.jpg", "label": "blazer", "keep": True, "drop_reason": "", "split": "train"},
             {"rel_path": "other/b.jpg", "label": "other", "keep": True, "drop_reason": "", "split": "val"},
             {"rel_path": "blazer/c.jpg", "label": "blazer", "keep": True, "drop_reason": "", "split": "test"},
+            {"rel_path": "hoodie/d.jpg", "label": "hoodie", "keep": True, "drop_reason": "", "split": "train"},
         ]
         with tempfile.TemporaryDirectory() as tmp:
             ov = Path(tmp) / "label_overrides.csv"
@@ -65,12 +66,15 @@ class SmartLabelAuditTests(unittest.TestCase):
                 w.writerow(["blazer/a.jpg", "jacket", "relabel", "actually denim jacket"])
                 w.writerow(["other/b.jpg", "", "drop", "blank"])
                 w.writerow(["blazer/c.jpg", "jacket", "relabel", "in frozen test"])
+                w.writerow(["hoodie/d.jpg", "hoodie", "keep", "verified ok"])
 
             safe = apply_label_overrides(rows, ov, allow_test_overrides=False)
             self.assertEqual(safe[0]["label"], "jacket")
             self.assertFalse(safe[1]["keep"])
             self.assertEqual(safe[1]["split"], "dropped")
             self.assertEqual(safe[2]["label"], "blazer")  # protected!
+            self.assertEqual(safe[3]["label"], "hoodie")
+            self.assertTrue(safe[3]["keep"])
 
             with_test = apply_label_overrides(rows, ov, allow_test_overrides=True)
             self.assertEqual(with_test[2]["label"], "jacket")

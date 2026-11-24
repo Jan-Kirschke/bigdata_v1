@@ -1,6 +1,9 @@
 import "./style.css";
 import type {
   GarmentClass,
+  LabelOverrideEntry,
+  LabelSuspectRow,
+  OverrideAction,
   PredictionRow,
   RunDetail,
   RunIndex,
@@ -8,7 +11,8 @@ import type {
   ThresholdPoint,
 } from "./types";
 
-type TabKey = "compare" | "sidebyside" | "errors";
+type TabKey = "compare" | "sidebyside" | "errors" | "labelaudit";
+type AuditFilter = "suspects" | "pending" | "confirmed" | "rejected" | "all";
 type SortField =
   | "run_id"
   | "outerwear_recall"
@@ -32,6 +36,16 @@ const state = {
   errorFilter: "fn_outerwear" as "fn_outerwear" | "fp_other" | "outerwear_class_confusion" | "all_errors",
   detailCache: new Map<string, RunDetail>(),
   predCache: new Map<string, PredictionRow[]>(),
+  auditLoaded: false,
+  auditLoadError: "",
+  auditSuspects: [] as LabelSuspectRow[],
+  overrides: new Map<string, LabelOverrideEntry>(),
+  auditFilter: "suspects" as AuditFilter,
+  auditClass: "all" as "all" | GarmentClass,
+  auditSearch: "",
+  auditLimit: 60,
+  auditSaveStatus: "",
+  auditSaveIsError: false,
 };
 
 function esc(value: string): string {
@@ -375,12 +389,350 @@ async function renderErrorsView(): Promise<string> {
   `;
 }
 
+function parseCsvRows(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"' && text[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ",") {
+      row.push(cell);
+      cell = "";
+    } else if (ch === "\n") {
+      row.push(cell);
+      if (row.some((c) => c.length > 0)) rows.push(row);
+      row = [];
+      cell = "";
+    } else if (ch !== "\r") {
+      cell += ch;
+    }
+  }
+  if (cell.length > 0 || row.length > 0) {
+    row.push(cell);
+    if (row.some((c) => c.length > 0)) rows.push(row);
+  }
+  return rows;
+}
+
+async function loadLabelAuditData(): Promise<void> {
+  if (state.auditLoaded) return;
+  try {
+    const [susRes, testRes, ovRes] = await Promise.all([
+      fetch("/reports/label_suspects.csv"),
+      fetch("/splits/test.csv"),
+      fetch("/splits/label_overrides.csv"),
+    ]);
+    if (!susRes.ok) throw new Error(`HTTP ${susRes.status} für /reports/label_suspects.csv`);
+
+    const testSet = new Set<string>();
+    if (testRes.ok) {
+      const testRows = parseCsvRows(await testRes.text()).slice(1);
+      for (const r of testRows) {
+        if (r[0]) testSet.add(r[0].trim());
+      }
+    }
+
+    const susRows = parseCsvRows(await susRes.text()).slice(1);
+    state.auditSuspects = susRows
+      .filter((r) => r.length >= 15 && !testSet.has(r[1]))
+      .map((r) => ({
+        rank: Number(r[0]),
+        rel_path: r[1],
+        folder_label: r[2] as GarmentClass,
+        suggested_label: r[3] as GarmentClass,
+        mismatch_score: Number(r[4]),
+        suspect_score: Number(r[5]),
+        min_all_dist: Number(r[10]),
+        probs: {
+          blazer: Number(r[11]),
+          hoodie: Number(r[12]),
+          jacket: Number(r[13]),
+          other: Number(r[14]),
+        },
+      }));
+
+    state.overrides.clear();
+    if (ovRes.ok) {
+      const ovRows = parseCsvRows(await ovRes.text()).slice(1);
+      for (const r of ovRows) {
+        const rel = (r[0] ?? "").trim();
+        const action = (r[2] ?? "").trim() as OverrideAction;
+        if (rel && (action === "relabel" || action === "drop" || action === "keep")) {
+          state.overrides.set(rel, {
+            rel_path: rel,
+            corrected_label: (r[1] ?? "").trim() as GarmentClass | "",
+            action,
+            note: (r[3] ?? "").trim(),
+          });
+        }
+      }
+    }
+    state.auditLoadError = "";
+    state.auditLoaded = true;
+  } catch (err) {
+    state.auditLoadError = err instanceof Error ? err.message : "Fehler beim Laden von label_suspects.csv";
+  }
+}
+
+function buildOverridesCsv(): string {
+  const escCsv = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v);
+  const lines = ["rel_path,corrected_label,action,note"];
+  const entries = [...state.overrides.values()].sort((a, b) => a.rel_path.localeCompare(b.rel_path));
+  for (const e of entries) {
+    lines.push([e.rel_path, e.action === "drop" ? "" : e.corrected_label, e.action, e.note].map(escCsv).join(","));
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+async function persistOverrides(): Promise<void> {
+  const entries = [...state.overrides.values()].sort((a, b) => a.rel_path.localeCompare(b.rel_path));
+  try {
+    const res = await fetch("/api/label-overrides", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ entries }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    state.auditSaveStatus = `Gespeichert in splits/label_overrides.csv (${entries.length} Einträge)`;
+    state.auditSaveIsError = false;
+  } catch {
+    state.auditSaveStatus = "Speicher-API nicht erreichbar – nutze CSV-Export.";
+    state.auditSaveIsError = true;
+  }
+}
+
+async function renderLabelAuditView(): Promise<string> {
+  await loadLabelAuditData();
+  if (state.auditLoadError) {
+    return `<div class="panel empty">Fehler: ${esc(state.auditLoadError)}<br/>Starte zuerst <code>python -m efc.audit.label_audit</code>.</div>`;
+  }
+
+  const allTrVl = state.auditSuspects;
+  const q = state.auditSearch.trim().toLowerCase();
+  const suspectCount = allTrVl.filter((s) => s.mismatch_score > 0).length;
+  let relabelCount = 0;
+  let dropCount = 0;
+  let keepCount = 0;
+  for (const ov of state.overrides.values()) {
+    if (ov.action === "relabel") relabelCount++;
+    else if (ov.action === "drop") dropCount++;
+    else if (ov.action === "keep") keepCount++;
+  }
+
+  const filtered = allTrVl.filter((s) => {
+    const ov = state.overrides.get(s.rel_path);
+    if (state.auditFilter === "suspects" && s.mismatch_score <= 0) return false;
+    if (state.auditFilter === "pending" && (s.mismatch_score <= 0 || ov !== undefined)) return false;
+    if (state.auditFilter === "confirmed" && ov?.action !== "relabel" && ov?.action !== "drop") return false;
+    if (state.auditFilter === "rejected" && ov?.action !== "keep") return false;
+    if (state.auditClass !== "all" && s.folder_label !== state.auditClass && s.suggested_label !== state.auditClass) {
+      return false;
+    }
+    if (q && !`${s.rel_path} ${s.folder_label} ${s.suggested_label}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  const shown = filtered.slice(0, state.auditLimit);
+
+  return `
+    <section class="panel">
+      <div class="audit-summary">
+        <div>
+          <strong>TR/VL gesamt:</strong> ${allTrVl.length} (eingefrorener <code>splits/test.csv</code> ausgeblendet) ·
+          <strong>Verdächtig (mismatch &gt; 0):</strong> ${suspectCount} ·
+          <strong>Bestätigt:</strong> ${relabelCount} relabel / ${dropCount} drop ·
+          <strong>Widerlegt:</strong> ${keepCount}
+        </div>
+        <div style="display:flex;align-items:center;gap:10px">
+          ${state.auditSaveStatus ? `<span class="save-status ${state.auditSaveIsError ? "err" : ""}">${esc(state.auditSaveStatus)}</span>` : ""}
+          <button id="audit-export-csv" class="btn-sm">CSV herunterladen</button>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="pill-group" id="audit-filter-pills">
+          <button class="pill ${state.auditFilter === "suspects" ? "active" : ""}" data-af="suspects">Verdächtig (${suspectCount})</button>
+          <button class="pill ${state.auditFilter === "pending" ? "active" : ""}" data-af="pending">Offen</button>
+          <button class="pill ${state.auditFilter === "confirmed" ? "active" : ""}" data-af="confirmed">Bestätigt (${relabelCount + dropCount})</button>
+          <button class="pill ${state.auditFilter === "rejected" ? "active" : ""}" data-af="rejected">Widerlegt (${keepCount})</button>
+          <button class="pill ${state.auditFilter === "all" ? "active" : ""}" data-af="all">Alle TR/VL (${allTrVl.length})</button>
+        </div>
+        <label>
+          Klasse
+          <select id="audit-class-select">
+            <option value="all" ${state.auditClass === "all" ? "selected" : ""}>Alle Klassen</option>
+            ${CLASSES.map((c) => `<option value="${c}" ${state.auditClass === c ? "selected" : ""}>${c}</option>`).join("")}
+          </select>
+        </label>
+        <label>
+          Suche
+          <input id="audit-search-input" type="search" value="${esc(state.auditSearch)}" placeholder="Dateiname oder Klasse..." />
+        </label>
+      </div>
+
+      ${
+        shown.length === 0
+          ? `<div class="empty">Keine TR/VL-Kandidaten für diesen Filter.</div>`
+          : `<div class="error-grid">
+              ${shown
+                .map((row) => {
+                  const ov = state.overrides.get(row.rel_path);
+                  const cardCls =
+                    ov?.action === "relabel"
+                      ? "decided-relabel"
+                      : ov?.action === "drop"
+                        ? "decided-drop"
+                        : ov?.action === "keep"
+                          ? "decided-keep"
+                          : "";
+                  const statusBadge =
+                    ov?.action === "relabel"
+                      ? `<span class="badge badge-ok">✓ Bestätigt → ${esc(ov.corrected_label)}</span>`
+                      : ov?.action === "drop"
+                        ? `<span class="badge badge-fn">Drop (aussortiert)</span>`
+                        : ov?.action === "keep"
+                          ? `<span class="badge badge-keep">✗ Widerlegt (bleibt ${esc(row.folder_label)})</span>`
+                          : row.mismatch_score > 0
+                            ? `<span class="badge badge-fp">#${row.rank} ${esc(row.folder_label)} → ${esc(row.suggested_label)} (${row.mismatch_score >= 0 ? "+" : ""}${row.mismatch_score.toFixed(2)})</span>`
+                            : `<span class="badge badge-conf">#${row.rank} ${esc(row.folder_label)} (dist=${row.min_all_dist.toFixed(2)})</span>`;
+
+                  const confirmActive = ov?.action === "relabel" && ov.corrected_label === row.suggested_label;
+                  const rejectActive = ov?.action === "keep";
+                  const dropActive = ov?.action === "drop";
+                  return `
+                    <article class="err-card ${cardCls}" data-rel="${esc(row.rel_path)}">
+                      <img src="/dataset_05/${encodeURI(row.rel_path)}" loading="lazy" alt="${esc(row.rel_path)}" />
+                      <div class="err-body">
+                        ${statusBadge}
+                        <div style="word-break:break-all;font-weight:600">${esc(row.rel_path)}</div>
+                        <div style="margin:3px 0;color:var(--muted)">Ordner: <b>${row.folder_label}</b> · Vorschlag: <b>${row.suggested_label}</b></div>
+                        ${CLASSES.map(
+                          (c) => `
+                          <div class="prob-row">
+                            <span style="width:46px">${c}</span>
+                            <div class="prob-bar-wrap"><div class="prob-bar" style="width:${(row.probs[c] * 100).toFixed(0)}%"></div></div>
+                            <span style="width:36px;text-align:right">${(row.probs[c] * 100).toFixed(0)}%</span>
+                          </div>
+                        `
+                        ).join("")}
+                        <div class="audit-actions">
+                          <button class="btn-sm btn-confirm ${confirmActive ? "active" : ""}" data-act="confirm" data-rel="${esc(row.rel_path)}" data-target="${esc(row.suggested_label)}">✓ Bestätigen (${esc(row.suggested_label)})</button>
+                          <button class="btn-sm btn-reject ${rejectActive ? "active" : ""}" data-act="reject" data-rel="${esc(row.rel_path)}" data-folder="${esc(row.folder_label)}">✗ Widerlegen</button>
+                          <button class="btn-sm btn-drop ${dropActive ? "active" : ""}" data-act="drop" data-rel="${esc(row.rel_path)}">Drop</button>
+                          ${ov ? `<button class="btn-sm" data-act="reset" data-rel="${esc(row.rel_path)}">Reset</button>` : ""}
+                        </div>
+                        <select class="audit-select" data-rel-select="${esc(row.rel_path)}">
+                          <option value="">Andere Klasse wählen…</option>
+                          ${CLASSES.map(
+                            (c) =>
+                              `<option value="${c}" ${ov?.action === "relabel" && ov.corrected_label === c ? "selected" : ""}>Relabel → ${c}</option>`
+                          ).join("")}
+                        </select>
+                      </div>
+                    </article>
+                  `;
+                })
+                .join("")}
+            </div>`
+      }
+      ${
+        filtered.length > shown.length
+          ? `<div style="text-align:center;margin-top:14px"><button id="audit-load-more" class="btn-sm">Mehr anzeigen (${shown.length} / ${filtered.length})</button></div>`
+          : ""
+      }
+    </section>
+  `;
+}
+
 async function render(): Promise<void> {
   const app = document.getElementById("app");
   if (!app) return;
   document.querySelectorAll<HTMLButtonElement>("#nav-tabs button").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.tab === state.tab);
   });
+
+  if (state.tab === "labelaudit") {
+    app.innerHTML = await renderLabelAuditView();
+    document.querySelectorAll<HTMLButtonElement>("#audit-filter-pills button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.auditFilter = btn.dataset.af as AuditFilter;
+        state.auditLimit = 60;
+        void render();
+      });
+    });
+    document.getElementById("audit-class-select")?.addEventListener("change", (e) => {
+      state.auditClass = (e.target as HTMLSelectElement).value as "all" | GarmentClass;
+      state.auditLimit = 60;
+      void render();
+    });
+    const searchEl = document.getElementById("audit-search-input") as HTMLInputElement | null;
+    searchEl?.addEventListener("input", () => {
+      const pos = searchEl.selectionStart ?? searchEl.value.length;
+      state.auditSearch = searchEl.value;
+      state.auditLimit = 60;
+      void render().then(() => {
+        const next = document.getElementById("audit-search-input") as HTMLInputElement | null;
+        if (next) {
+          next.focus();
+          next.setSelectionRange(pos, pos);
+        }
+      });
+    });
+    document.getElementById("audit-load-more")?.addEventListener("click", () => {
+      state.auditLimit += 60;
+      void render();
+    });
+    document.getElementById("audit-export-csv")?.addEventListener("click", () => {
+      const blob = new Blob([buildOverridesCsv()], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "label_overrides.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+    document.querySelectorAll<HTMLButtonElement>("[data-act]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const rel = btn.dataset.rel ?? "";
+        const act = btn.dataset.act;
+        if (!rel) return;
+        if (act === "confirm") {
+          const target = (btn.dataset.target ?? "") as GarmentClass;
+          state.overrides.set(rel, { rel_path: rel, corrected_label: target, action: "relabel", note: "dashboard confirm" });
+        } else if (act === "reject") {
+          const folder = (btn.dataset.folder ?? "") as GarmentClass;
+          state.overrides.set(rel, { rel_path: rel, corrected_label: folder, action: "keep", note: "dashboard reject" });
+        } else if (act === "drop") {
+          state.overrides.set(rel, { rel_path: rel, corrected_label: "", action: "drop", note: "dashboard drop" });
+        } else if (act === "reset") {
+          state.overrides.delete(rel);
+        }
+        void persistOverrides().then(() => render());
+      });
+    });
+    document.querySelectorAll<HTMLSelectElement>("[data-rel-select]").forEach((sel) => {
+      sel.addEventListener("change", () => {
+        const rel = sel.dataset.relSelect ?? "";
+        const target = sel.value as GarmentClass | "";
+        if (!rel || !target) return;
+        state.overrides.set(rel, { rel_path: rel, corrected_label: target, action: "relabel", note: "dashboard manual" });
+        void persistOverrides().then(() => render());
+      });
+    });
+    return;
+  }
 
   if (state.runs.length === 0) {
     app.innerHTML = `<div class="panel empty">Keine Runs in <code>runs/index.json</code> gefunden. Starte zuerst <code>python experiments/baseline_resnet18.py</code>.</div>`;

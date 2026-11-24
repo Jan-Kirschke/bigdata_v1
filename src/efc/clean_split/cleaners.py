@@ -101,7 +101,7 @@ def apply_label_overrides(
     *,
     allow_test_overrides: bool = False,
 ) -> list[dict[str, Any]]:
-    """Applies human-verified relabel/drop entries without mutating dataset_05/ or biased test splits."""
+    """Applies human-verified relabel/drop/keep entries without mutating dataset_05/ or biased test splits."""
     updated = deepcopy(rows)
     if overrides_csv is None or not overrides_csv.exists():
         return updated
@@ -112,7 +112,7 @@ def apply_label_overrides(
             rel = raw["rel_path"].strip()
             action = raw["action"].strip().lower()
             corrected = raw.get("corrected_label", "").strip()
-            if action not in ("relabel", "drop"):
+            if action not in ("relabel", "drop", "keep"):
                 raise ValueError(f"Invalid override action '{action}' for {rel}")
             if action == "relabel" and corrected not in CLASSES:
                 raise ValueError(f"Invalid corrected_label '{corrected}' for {rel}")

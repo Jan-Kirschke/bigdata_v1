@@ -62,3 +62,23 @@ export interface PredictionRow {
   error_type: ErrorType;
   probs: Record<GarmentClass, number>;
 }
+
+export type OverrideAction = "relabel" | "drop" | "keep";
+
+export interface LabelOverrideEntry {
+  rel_path: string;
+  corrected_label: GarmentClass | "";
+  action: OverrideAction;
+  note: string;
+}
+
+export interface LabelSuspectRow {
+  rank: number;
+  rel_path: string;
+  folder_label: GarmentClass;
+  suggested_label: GarmentClass;
+  mismatch_score: number;
+  suspect_score: number;
+  min_all_dist: number;
+  probs: Record<GarmentClass, number>;
+}
