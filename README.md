@@ -12,45 +12,52 @@ Bildklassifikations-Projekt für die Retourenstation **RS-2 (Bonn)** der EFC: An
 
 ```text
 .
-├── dataset_05/          # Read-only Rohdaten (Bilder per .gitignore ausgeschlossen)
-├── phase1/              # Phase 1: Modulares Daten-Audit, HTML-Galerie & Unit-Tests
-│   ├── audit.py         # Technische Integrität, JPEG-Header, MD5/dHash-Duplikate
-│   ├── gallery.py       # Statische Browser-Galerie für visuelle Stichproben
-│   ├── test_phase1.py   # Unit-Tests (unittest)
-│   ├── report.md        # Generierter Audit-Bericht
-│   └── issues.csv       # Detaillierte Befundliste
-└── openspec/            # Spezifikationen & geplante Änderungen (OpenSpec)
-    ├── config.yaml
-    ├── specs/data-audit/spec.md
-    └── changes/modular-ml-pipeline-and-dashboard/
-        ├── proposal.md  # Ziel & Scope für Phase 2-4 + TypeScript-Dashboard
-        ├── design.md    # Architektur (src/efc/, runs/ JSON-Contract, dashboard/)
-        ├── specs/       # Delta-Specs (clean-and-split, training-and-eval, run-dashboard)
-        └── tasks.md     # Umsetzungs-Checkliste
+├── dataset_05/                 # Read-only Rohdaten (Bilder per .gitignore ausgeschlossen)
+├── phase1/                     # Phase 1: Modulares Daten-Audit, HTML-Galerie & Unit-Tests
+├── src/efc/                    # Modulare ML-Pipeline (Phase 2-4)
+│   ├── clean_split/            # Manifest-Cleaning, Deduplizierung & eingefrorener Test-Split
+│   ├── training/               # RGB-Loader, Augmentations, Backbones & Losses (Registries)
+│   ├── evaluation/             # EFC-Kostenmetriken, Threshold-Sweep & runs/-Export
+│   └── pipeline.py             # End-to-End Runner (`RunConfig` -> `run_pipeline`)
+├── experiments/                # Schlanke Experiment-Skripte zum Methoden-Vergleich
+├── splits/                     # Eingefrorener Test-Split (`test.csv`) für faire Vergleiche
+├── runs/                       # Unveränderliche Run-Ergebnisse (`run.json`, `predictions.csv`, `index.json`)
+├── dashboard/                  # TypeScript + Vite Vergleichs-Dashboard (statisch auf `runs/`)
+├── tests/                      # Unit- & Smoke-Tests für Phase 2-4
+└── openspec/                   # Spezifikationen & Change-Dokumentation
 ```
 
-## Quickstart (Phase 1)
+## Quickstart
 
-Funktioniert ohne externe Pakete auf Python 3 (optional `pip install pillow` für Pixel-Decode & `dHash`-Near-Duplicates):
-
+### 1. Python-Environment (`.venv`)
 ```powershell
-# Unit-Tests ausführen
-python -m unittest discover -s phase1 -v
-
-# Technisches Audit ausführen -> erzeugt phase1/report.md & phase1/issues.csv
-python phase1/audit.py
-
-# Visuelle Stichproben-Galerie erzeugen -> phase1/gallery.html
-python phase1/gallery.py
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install pillow numpy scikit-learn torch torchvision --extra-index-url https://download.pytorch.org/whl/cpu
 ```
 
-Module direkt in eigenen Tests/Notebooks verwenden:
-
-```python
-from pathlib import Path
-from phase1 import scan_dataset, inspect_image, find_duplicates
+### 2. Phase 1: Daten-Audit & visuelle Stichprobe
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s phase1 -v
+.\.venv\Scripts\python.exe phase1/audit.py
+.\.venv\Scripts\python.exe phase1/gallery.py
 ```
 
-## Nächste Schritte (OpenSpec)
+### 3. Phase 2–4: Pipeline testen & Experiment starten
+```powershell
+# Unit- und Smoke-Tests (Phase 2-4)
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
 
-Die Erweiterung auf austauschbare Cleaning-, Split-, Trainings- und Evaluations-Pipelines (`src/efc/`) sowie das statische TypeScript-Vergleichsdashboard (`dashboard/`) ist in [proposal.md](openspec/changes/modular-ml-pipeline-and-dashboard/proposal.md), [design.md](openspec/changes/modular-ml-pipeline-and-dashboard/design.md) und [tasks.md](openspec/changes/modular-ml-pipeline-and-dashboard/tasks.md) spezifiziert.
+# Baseline-Experiment ausführen (erzeugt splits/test.csv und runs/<run_id>/)
+.\.venv\Scripts\python.exe experiments/baseline_resnet18.py
+
+# Alternative Pipeline-Kombination testen (z. B. ohne Code-Änderung)
+.\.venv\Scripts\python.exe experiments/baseline_resnet18.py --name exp_color --backbone efficientnet_b0 --loss outerwear_boost --aug color_robust --threshold 0.70
+```
+
+### 4. TypeScript-Dashboard starten
+```powershell
+cd dashboard
+npm install
+npm run dev
+```
+Das Dashboard liest `../runs/` und `../dataset_05/` direkt über die Vite-Dev-Middleware und bietet drei Ansichten: **Run-Vergleich** (sortierbar + Baseline-Diff), **Side-by-Side & Thresholds** (4×4/2×2 Confusion Matrix + Care-Kosten-Kurve) und **Fehler-Inspektor** (False Negatives zuerst).

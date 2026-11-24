@@ -1,0 +1,15 @@
+[project]
+name = "efc-garment-classifier"
+version = "0.1.0"
+description = "Modular ML pipeline and run comparison for EFC RS-2 garment classification"
+requires-python = ">=3.11"
+dependencies = [
+    "pillow>=11.0",
+    "numpy>=2.0",
+    "scikit-learn>=1.5",
+    "torch>=2.9",
+    "torchvision>=0.24",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
