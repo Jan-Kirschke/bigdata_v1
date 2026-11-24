@@ -13,18 +13,19 @@ Bildklassifikations-Projekt für die Retourenstation **RS-2 (Bonn)** der EFC: An
 ```text
 .
 ├── dataset_05/                 # Read-only Rohdaten (Bilder per .gitignore ausgeschlossen)
-├── phase1/                     # Phase 1: Modulares Daten-Audit, HTML-Galerie & Unit-Tests
-├── src/efc/                    # Modulare ML-Pipeline (Phase 2-4)
-│   ├── clean_split/            # Manifest-Cleaning, Deduplizierung & eingefrorener Test-Split
-│   ├── training/               # RGB-Loader, Augmentations, Backbones & Losses (Registries)
-│   ├── evaluation/             # EFC-Kostenmetriken, Threshold-Sweep & runs/-Export
+├── src/efc/                    # Modulares Python-Paket (Phase 1-4)
+│   ├── audit/                  # Phase 1: Daten-Audit, JPEG-Check, MD5/dHash & Galerie
+│   ├── clean_split/            # Phase 2: Manifest-Cleaning, Deduplizierung & eingefrorener Test-Split
+│   ├── training/               # Phase 3: RGB-Loader, Augmentations, Backbones & Losses
+│   ├── evaluation/             # Phase 4: EFC-Kostenmetriken, Threshold-Sweep & runs/-Export
 │   └── pipeline.py             # End-to-End Runner (`RunConfig` -> `run_pipeline`)
+├── reports/                    # Audit-Berichte (`report.md`, `issues.csv`, `gallery.html`)
 ├── experiments/                # Schlanke Experiment-Skripte zum Methoden-Vergleich
 ├── splits/                     # Eingefrorener Test-Split (`test.csv`) für faire Vergleiche
 ├── runs/                       # Unveränderliche Run-Ergebnisse (`run.json`, `predictions.csv`, `index.json`)
 ├── dashboard/                  # TypeScript + Vite Vergleichs-Dashboard (statisch auf `runs/`)
-├── tests/                      # Unit- & Smoke-Tests für Phase 2-4
-└── openspec/                   # Spezifikationen & Change-Dokumentation
+├── tests/                      # Unit- & Smoke-Tests (Phase 1-4)
+└── openspec/                   # Synchronisierte Spezifikationen (`specs/`) & Archiv
 ```
 
 ## Quickstart
@@ -33,25 +34,25 @@ Bildklassifikations-Projekt für die Retourenstation **RS-2 (Bonn)** der EFC: An
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install pillow numpy scikit-learn torch torchvision --extra-index-url https://download.pytorch.org/whl/cpu
+.\.venv\Scripts\python.exe -m pip install -e . --no-deps
 ```
 
 ### 2. Phase 1: Daten-Audit & visuelle Stichprobe
 ```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s phase1 -v
-.\.venv\Scripts\python.exe phase1/audit.py
-.\.venv\Scripts\python.exe phase1/gallery.py
+.\.venv\Scripts\python.exe -m efc.audit
+.\.venv\Scripts\python.exe -m efc.audit.gallery
 ```
 
 ### 3. Phase 2–4: Pipeline testen & Experiment starten
 ```powershell
-# Unit- und Smoke-Tests (Phase 2-4)
+# Alle Unit- und Smoke-Tests (Phase 1-4)
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 
-# Baseline-Experiment ausführen (erzeugt splits/test.csv und runs/<run_id>/)
+# Baseline-Experiment ausführen (nutzt splits/test.csv und schreibt nach runs/<run_id>/)
 .\.venv\Scripts\python.exe experiments/baseline_resnet18.py
 
-# Alternative Pipeline-Kombination testen (z. B. ohne Code-Änderung)
-.\.venv\Scripts\python.exe experiments/baseline_resnet18.py --name exp_color --backbone efficientnet_b0 --loss outerwear_boost --aug color_robust --threshold 0.70
+# Alternative Pipeline-Kombination testen (ohne Code-Änderung)
+.\.venv\Scripts\python.exe experiments/baseline_resnet18.py --name exp_color --backbone efficientnet_b0 --loss outerwear_boost --aug color_robust --threshold 0.70 --epochs 8
 ```
 
 ### 4. TypeScript-Dashboard starten

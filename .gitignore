@@ -1,8 +1,10 @@
 # Python
 __pycache__/
 *.py[cod]
+*.egg-info/
 .venv/
 venv/
+.mypy_cache/
 
 # OS & Editor
 .DS_Store
@@ -12,7 +14,8 @@ Thumbs.db
 dataset_05/*
 !dataset_05/README.txt
 
-# Generated ML artifacts & model weights
+# Generated ML artifacts, HTML galleries & model weights
+reports/gallery.html
 runs/
 *.pt
 *.pth

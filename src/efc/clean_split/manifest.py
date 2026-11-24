@@ -3,16 +3,10 @@
 from __future__ import annotations
 
 import csv
-import sys
 from pathlib import Path
 from typing import Any
 
-# Allow importing phase1 when running from repo root without editable install
-_ROOT = Path(__file__).resolve().parents[3]
-if str(_ROOT) not in sys.path:
-    sys.path.insert(0, str(_ROOT))
-
-from phase1.audit import inspect_image  # noqa: E402
+from ..audit import inspect_image
 
 CLASSES = ("blazer", "hoodie", "jacket", "other")
 MANIFEST_FIELDS = [

@@ -1,0 +1,6 @@
+"""CLI entrypoint for `python -m efc.audit`."""
+
+from .audit import main
+
+if __name__ == "__main__":
+    main()

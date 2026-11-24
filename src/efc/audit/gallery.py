@@ -164,8 +164,8 @@ def build_gallery(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Phase 1 Visual Audit HTML Gallery")
     parser.add_argument("--data", type=Path, default=Path("dataset_05"))
-    parser.add_argument("--issues", type=Path, default=Path("phase1/issues.csv"))
-    parser.add_argument("--out", type=Path, default=Path("phase1/gallery.html"))
+    parser.add_argument("--issues", type=Path, default=Path("reports/issues.csv"))
+    parser.add_argument("--out", type=Path, default=Path("reports/gallery.html"))
     parser.add_argument("--samples", type=int, default=16)
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()

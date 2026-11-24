@@ -4,23 +4,26 @@ from __future__ import annotations
 
 import csv
 import struct
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from audit import (
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(ROOT / "src"))
+
+from efc.audit import (  # noqa: E402
+    build_gallery,
     find_duplicates,
     format_audit_terminal,
+    format_gallery_terminal,
     inspect_image,
+    load_flagged_images,
     parse_jpeg_header,
     run_audit,
-    scan_dataset,
-)
-from gallery import (
-    build_gallery,
-    format_gallery_terminal,
-    load_flagged_images,
     sample_class_images,
+    scan_dataset,
 )
 
 

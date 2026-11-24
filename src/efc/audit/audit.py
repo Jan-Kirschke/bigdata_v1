@@ -367,7 +367,7 @@ def run_audit(dataset_dir: Path, out_dir: Path, *, write_files: bool = True, min
 def main() -> None:
     parser = argparse.ArgumentParser(description="Phase 1 Data Quality Audit")
     parser.add_argument("--data", type=Path, default=Path("dataset_05"))
-    parser.add_argument("--out", type=Path, default=Path("phase1"))
+    parser.add_argument("--out", type=Path, default=Path("reports"))
     args = parser.parse_args()
     result = run_audit(args.data, args.out)
     print(format_audit_terminal(result["scan"], args.out))
