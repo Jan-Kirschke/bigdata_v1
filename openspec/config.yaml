@@ -1,0 +1,19 @@
+schema: spec-driven
+
+context: |
+  Project: EFC Returns Station RS-2 (Bonn) Garment Classification (`dataset_05`).
+  Goal: Classify single product photos into `jacket`, `blazer`, `hoodie`, or `other`.
+  Business constraint (asymmetric error cost):
+  - False Negative (outerwear predicted as `other`) -> creased garment in stock -> customer complaints (HIGH cost).
+  - False Positive (`other` sent to care line) -> ~3 minutes wasted processing time (LOW cost).
+  Architecture:
+  - `dataset_05/` is strictly read-only.
+  - Python modular pipeline (`src/efc/`) with interchangeable phase methods and frozen test split (`splits/test.csv`).
+  - Immutable experiment outputs under `runs/<run_id>/` (`run.json`, `predictions.csv`) plus `runs/index.json`.
+  - Static TypeScript + Vite comparison dashboard (`dashboard/`) reading `runs/` without a backend server.
+
+rules:
+  specs:
+    - Use RFC 2119 keywords (`SHALL`, `MUST`, `SHOULD`) and verifiable `#### Scenario:` blocks.
+  tasks:
+    - Keep tasks small, sequential, and verifiable by a test or CLI command.
