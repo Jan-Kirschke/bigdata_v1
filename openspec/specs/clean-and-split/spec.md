@@ -11,7 +11,7 @@ Clean dataset entries non-destructively via manifests and produce leak-free, gro
 The Phase 2 cleaner (`src/efc/clean_split/`) SHALL evaluate dataset entries via selectable cleaning steps without modifying `dataset_05/` on disk.
 
 #### Scenario: Deduplication and defect filtering via manifest
-- **WHEN** a cleaner strategy (e.g. `dedupe_md5`, `dedupe_all`, `drop_corrupt`, `drop_low_res`) is applied to the dataset scan
+- **WHEN** a cleaner strategy (e.g. `dedupe_md5`, `clean_v2`, `dedupe_all`, `drop_corrupt`, `drop_blank`, `drop_low_res`) is applied to the dataset scan
 - **THEN** excluded items MUST be marked `keep=False` with a `drop_reason`, while raw files in `dataset_05/` remain untouched.
 
 ### Requirement: Leak-Free Stratified Splitting

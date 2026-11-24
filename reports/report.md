@@ -19,7 +19,7 @@
 
 ## 3. Auffälligkeiten & Duplikate
 
-- **Geloggte Befunde in `issues.csv`:** 62
+- **Geloggte Befunde in `issues.csv`:** 67
 - **Exakte MD5-Duplikatgruppen:** 8
 - **Exakte dHash-Near-Duplicate-Gruppen:** 11
 
@@ -29,6 +29,7 @@
 | `exact_dup_same_class` | 16 |
 | `non_rgb_channels` | 8 |
 | `near_dup_cross_class` | 7 |
+| `blank_image` | 5 |
 | `low_resolution` | 4 |
 | `missing_eoi` | 3 |
 | `pillow_decode_error` | 3 |

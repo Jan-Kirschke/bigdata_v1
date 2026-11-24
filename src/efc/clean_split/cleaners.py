@@ -27,6 +27,13 @@ def drop_corrupt(rows: list[dict[str, Any]]) -> None:
             _mark_drop(row, "corrupt_jpg")
 
 
+def drop_blank(rows: list[dict[str, Any]]) -> None:
+    for row in rows:
+        issues = set(row["issue_types"].split("|")) if row["issue_types"] else set()
+        if "blank_image" in issues:
+            _mark_drop(row, "blank_image")
+
+
 def drop_low_res(rows: list[dict[str, Any]], min_dim: int = 200) -> None:
     for row in rows:
         w, h = row["width"], row["height"]
@@ -59,6 +66,7 @@ def dedupe_dhash(rows: list[dict[str, Any]]) -> None:
 CLEANERS: dict[str, CleanerFn] = {
     "drop_non_jpg": drop_non_jpg,
     "drop_corrupt": drop_corrupt,
+    "drop_blank": drop_blank,
     "drop_low_res": drop_low_res,
     "dedupe_md5": dedupe_md5,
     "dedupe_dhash": dedupe_dhash,
@@ -67,8 +75,9 @@ CLEANERS: dict[str, CleanerFn] = {
 CLEAN_STRATEGIES: dict[str, list[str]] = {
     "minimal": ["drop_non_jpg", "drop_corrupt"],
     "dedupe_md5": ["drop_non_jpg", "drop_corrupt", "dedupe_md5"],
-    "dedupe_all": ["drop_non_jpg", "drop_corrupt", "dedupe_md5", "dedupe_dhash"],
-    "strict": ["drop_non_jpg", "drop_corrupt", "dedupe_md5", "dedupe_dhash", "drop_low_res"],
+    "clean_v2": ["drop_non_jpg", "drop_corrupt", "drop_blank", "dedupe_md5"],
+    "dedupe_all": ["drop_non_jpg", "drop_corrupt", "drop_blank", "dedupe_md5", "dedupe_dhash"],
+    "strict": ["drop_non_jpg", "drop_corrupt", "drop_blank", "dedupe_md5", "dedupe_dhash", "drop_low_res"],
 }
 
 

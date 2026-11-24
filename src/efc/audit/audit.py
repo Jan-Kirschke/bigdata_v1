@@ -13,9 +13,10 @@ from pathlib import Path
 from typing import Any
 
 try:
-    from PIL import Image  # optional: für Pixel-Decode & dHash Near-Duplicates
+    from PIL import Image, ImageStat  # optional: für Pixel-Decode, Blank-Check & dHash
 except ImportError:
     Image = None
+    ImageStat = None
 
 TARGET_PER_CLASS = 300
 JPG_EXTS = (".jpg", ".jpeg")
@@ -28,6 +29,7 @@ _SEVERITY = {
     "no_sof_marker": ("ERROR", "31"),
     "missing_eoi": ("ERROR", "31"),
     "pillow_decode_error": ("ERROR", "31"),
+    "blank_image": ("ERROR", "31"),
     "exact_dup_cross_class": ("LEAKAGE", "31"),
     "near_dup_cross_class": ("LEAKAGE", "31"),
     "exact_dup_same_class": ("DUP", "35"),
@@ -135,6 +137,10 @@ def inspect_image(path: Path, rel_path: str, min_dim: int = 200) -> dict[str, An
         try:
             with Image.open(path) as im:
                 im.load()
+                if ImageStat is not None:
+                    stat = ImageStat.Stat(im.convert("L"))
+                    if stat.stddev[0] < 12 or stat.mean[0] < 15 or stat.mean[0] > 245:
+                        issues.append((rel_path, "blank_image", f"mean={stat.mean[0]:.1f}, std={stat.stddev[0]:.1f}"))
             dh = dhash_hex(path)
         except Exception as exc:
             issues.append((rel_path, "pillow_decode_error", str(exc)[:100]))

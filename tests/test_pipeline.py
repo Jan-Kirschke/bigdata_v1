@@ -40,15 +40,19 @@ class PipelineTests(unittest.TestCase):
             for idx, cls in enumerate(("blazer", "hoodie", "jacket", "other")):
                 for n in range(6):
                     _write_rgb_jpg(data / cls / f"{cls}_{n}.jpg", (30 * idx + n * 5, 80, 120), seed=idx * 10 + n + 1)
-            # Exact duplicate across classes + non-jpg + CMYK image
+            # Exact duplicate across classes + non-jpg + CMYK image + blank black frame
             dup_bytes = (data / "jacket" / "jacket_0.jpg").read_bytes()
             (data / "other" / "dup_cross.jpg").write_bytes(dup_bytes)
             (data / "jacket" / "extra.HEIC").write_bytes(b"heic")
             _write_rgb_jpg(data / "blazer" / "cmyk.jpg", (20, 40, 60, 10), mode="CMYK", seed=99)
+            Image.new("RGB", (240, 240), (0, 0, 0)).save(data / "other" / "black.jpg", format="JPEG")
 
             before_files = sorted(p.relative_to(data).as_posix() for p in data.rglob("*") if p.is_file())
             manifest = build_manifest(data)
-            cleaned = apply_clean_strategy(manifest, strategy="dedupe_md5")
+            cleaned = apply_clean_strategy(manifest, strategy="clean_v2")
+            black_row = next(r for r in cleaned if r["rel_path"] == "other/black.jpg")
+            self.assertFalse(black_row["keep"])
+            self.assertEqual(black_row["drop_reason"], "blank_image")
             frozen = root / "splits" / "test.csv"
             split_rows = assign_splits(cleaned, frozen_test_csv=frozen, seed=42)
             after_files = sorted(p.relative_to(data).as_posix() for p in data.rglob("*") if p.is_file())

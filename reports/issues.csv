@@ -18,8 +18,13 @@ jacket/RS2-1200188.jpg,missing_eoi,"size=17917 B, dims=330x440, ch=3"
 jacket/RS2-1200188.jpg,pillow_decode_error,image file is truncated (27 bytes not processed)
 jacket/RS2-1200233.jpg,non_rgb_channels,channels=4 (z. B. CMYK/Gray)
 jacket/RS2-1200294.jpg,non_rgb_channels,channels=4 (z. B. CMYK/Gray)
+jacket/RS2-1200830.jpg,blank_image,"mean=3.6, std=1.0"
+jacket/RS2-1200832.jpg,blank_image,"mean=3.6, std=1.0"
+jacket/RS2-1200834.jpg,blank_image,"mean=3.6, std=1.0"
 other/RS2-1200673.jpg,low_resolution,82x110
 other/RS2-1200697.jpg,low_resolution,82x110
+other/RS2-1200831.jpg,blank_image,"mean=3.6, std=1.0"
+other/RS2-1200833.jpg,blank_image,"mean=3.6, std=1.0"
 jacket/RS2-1200021 (2).jpg,exact_dup_same_class,jacket/RS2-1200021 (2).jpg | jacket/RS2-1200021.jpg
 jacket/RS2-1200021.jpg,exact_dup_same_class,jacket/RS2-1200021 (2).jpg | jacket/RS2-1200021.jpg
 jacket/RS2-1200030 - Kopie.jpg,exact_dup_same_class,jacket/RS2-1200030 - Kopie.jpg | jacket/RS2-1200030.jpg

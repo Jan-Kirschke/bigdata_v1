@@ -10,9 +10,9 @@ Verify whether `dataset_05` photos are technically sound, deduplicated, and visu
 
 The audit module (`src/efc/audit/audit.py`) SHALL inspect every file in `dataset_05` without external dependencies (with optional Pillow pixel decoding) and report class counts, image dimensions, channel counts, and structural JPEG defects.
 
-#### Scenario: Dataset scan detects format, resolution, channel, and header defects
+#### Scenario: Dataset scan detects format, resolution, channel, blank, and header defects
 - **WHEN** `scan_dataset(dataset_dir)` or `python -m efc.audit` runs on `dataset_05`
-- **THEN** non-image root files (except `README.txt`), non-`.jpg` files (e.g. `.HEIC`), invalid/truncated JPEG markers, missing EOI markers, low-resolution images (`< 200px`), and non-RGB channel counts (`!= 3`, e.g. CMYK) MUST be recorded in `reports/issues.csv` and summarized in `reports/report.md` and terminal output.
+- **THEN** non-image root files (except `README.txt`), non-`.jpg` files (e.g. `.HEIC`), invalid/truncated JPEG markers, missing EOI markers, pitch-black/near-blank frames (`blank_image`), low-resolution images (`< 200px`), and non-RGB channel counts (`!= 3`, e.g. CMYK) MUST be recorded in `reports/issues.csv` and summarized in `reports/report.md` and terminal output.
 
 ### Requirement: Exact & Near Duplicate Detection
 
