@@ -12,54 +12,106 @@ Bildklassifikations-Projekt für die Retourenstation **RS-2 (Bonn)** der EFC: An
 
 ```text
 .
-├── dataset_05/                 # Read-only Rohdaten (Bilder per .gitignore ausgeschlossen)
+├── dataset_05/                 # Read-only Rohdaten (lokal entpacken, Bilder per .gitignore ausgeschlossen)
 ├── src/efc/                    # Modulares Python-Paket (Phase 1-4)
-│   ├── audit/                  # Phase 1: Daten-Audit, JPEG-Check, MD5/dHash & Galerie
+│   ├── audit/                  # Phase 1: Daten-Audit, JPEG-Check, MD5/dHash, Galerie & Label-Audit
 │   ├── clean_split/            # Phase 2: Manifest-Cleaning, Deduplizierung & eingefrorener Test-Split
 │   ├── training/               # Phase 3: RGB-Loader, Augmentations, Backbones & Losses
 │   ├── evaluation/             # Phase 4: EFC-Kostenmetriken, Threshold-Sweep & runs/-Export
 │   └── pipeline.py             # End-to-End Runner (`RunConfig` -> `run_pipeline`)
-├── reports/                    # Audit-Berichte (`report.md`, `issues.csv`, `gallery.html`)
-├── experiments/                # Schlanke Experiment-Skripte zum Methoden-Vergleich
-├── splits/                     # Eingefrorener Test-Split (`test.csv`) für faire Vergleiche
-├── runs/                       # Unveränderliche Run-Ergebnisse (`run.json`, `predictions.csv`, `index.json`)
-├── dashboard/                  # TypeScript + Vite Vergleichs-Dashboard (statisch auf `runs/`)
-├── tests/                      # Unit- & Smoke-Tests (Phase 1-4)
-└── openspec/                   # Synchronisierte Spezifikationen (`specs/`) & Archiv
+├── reports/                    # Audit-Berichte (`report.md`, `issues.csv`, `label_suspects.csv`)
+├── experiments/                # Experiment-CLI (`baseline_resnet18.py`)
+├── splits/                     # Eingefrorener Test-Split (`test.csv`) & geprüfte Korrekturen (`label_overrides.csv`)
+├── runs/                       # Run-Ergebnisse (`run.json`, `predictions.csv`, `index.json`)
+├── dashboard/                  # TypeScript + Vite Dashboard (6 Tabs auf `reports/`, `splits/`, `runs/`)
+└── tests/                      # Unit- & Smoke-Tests (Phase 1-4)
 ```
 
-## Quickstart
+## Quickstart für Teammitglieder
 
-### 1. Python-Environment (`.venv`)
+### 1. Bilddaten herunterladen & entpacken
+1. `dataset_05.zip` im TH-Köln-Moodle herunterladen (Moodle-Login erforderlich):  
+   https://elearning.iws.th-koeln.de/moodle/pluginfile.php/123482/mod_folder/content/0/dataset_05.zip?forcedownload=1
+2. Das Archiv ins Projekt-Root entpacken (vorhandene `dataset_05/README.txt` kann bleiben/überschrieben werden), sodass die Klassenordner **direkt** unter `dataset_05/` liegen:
+   ```text
+   dataset_05/
+   ├── blazer/
+   ├── hoodie/
+   ├── jacket/
+   ├── other/
+   └── README.txt
+   ```
+   *(Hinweis: Kein verschachteltes `dataset_05/dataset_05/`. Die Bilder werden niemals verändert und nicht in Git eingecheckt.)*
+
+### 2. Python-Environment (`.venv`)
+Benötigt Python `>= 3.11`.
+
+**Windows (PowerShell):**
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install pillow numpy scikit-learn torch torchvision --extra-index-url https://download.pytorch.org/whl/cpu
 .\.venv\Scripts\python.exe -m pip install -e . --no-deps
 ```
 
-### 2. Phase 1: Daten-Audit, visuelle Stichprobe & Smart Label-Audit
-```powershell
-.\.venv\Scripts\python.exe -m efc.audit
-.\.venv\Scripts\python.exe -m efc.audit.gallery
-.\.venv\Scripts\python.exe -m efc.audit.label_audit --top 40
+**macOS / Linux:**
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install pillow numpy scikit-learn torch torchvision
+.venv/bin/python -m pip install -e . --no-deps
 ```
+*(Auf Maschinen mit NVIDIA-GPU kann statt `--extra-index-url .../cpu` das normale `pip install -e .` genutzt werden.)*
 
-### 3. Phase 2–4: Pipeline testen & Experiment starten
+### 3. Tests & Experimente starten
+*(Auf macOS/Linux jeweils `.venv/bin/python` statt `.\.venv\Scripts\python.exe` verwenden.)*
+
 ```powershell
-# Alle Unit- und Smoke-Tests (Phase 1-4)
+# Unit- und Smoke-Tests (laufen auch ohne entpacktes dataset_05)
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 
-# Baseline-Experiment ausführen (nutzt splits/test.csv und schreibt nach runs/<run_id>/)
+# Standard-Baseline (ohne Label-Overrides, schreibt nach runs/<run_id>/)
 .\.venv\Scripts\python.exe experiments/baseline_resnet18.py
 
-# Alternative Pipeline-Kombination testen (ohne Code-Änderung)
-.\.venv\Scripts\python.exe experiments/baseline_resnet18.py --name exp_color --backbone efficientnet_b0 --loss outerwear_boost --aug color_robust --threshold 0.70 --epochs 8
+# Empfohlenes Setup mit sauberem Manifest + geprüften Label-Overrides
+.\.venv\Scripts\python.exe experiments/baseline_resnet18.py `
+  --name effnet_clean `
+  --clean clean_v2 `
+  --backbone efficientnet_b0 `
+  --loss outerwear_boost `
+  --aug color_robust `
+  --sampler weighted `
+  --overrides splits/label_overrides.csv `
+  --threshold 0.70 `
+  --epochs 8
 ```
 
-### 4. TypeScript-Dashboard starten
+Alle Experimente evaluieren automatisch auf demselben eingefrorenen Test-Split ([`splits/test.csv`](splits/test.csv)); `splits/label_overrides.csv` ändert standardmäßig nur `train`/`val`-Labels.
+
+**Verfügbare CLI-Optionen in `experiments/baseline_resnet18.py`:**
+- `--clean`: `minimal` | `dedupe_md5` (Default) | `clean_v2` | `dedupe_all` | `strict`
+- `--backbone`: `resnet18` (Default) | `efficientnet_b0` | `convnext_tiny`
+- `--loss`: `ce` | `weighted_ce` (Default) | `outerwear_boost`
+- `--aug`: `none` | `minimal` (Default) | `color_robust`
+- `--sampler`: `shuffle` (Default) | `weighted`
+- `--epochs` (Default `4`), `--batch-size` (Default `16`), `--threshold` (Default `0.50`), `--freeze-backbone`, `--overrides <csv>`
+
+### 4. TypeScript-Dashboard starten (`dashboard/`)
 ```powershell
 cd dashboard
 npm install
 npm run dev
 ```
-Das Dashboard liest `../runs/` und `../dataset_05/` direkt über die Vite-Dev-Middleware und bietet drei Ansichten: **Run-Vergleich** (sortierbar + Baseline-Diff), **Side-by-Side & Thresholds** (4×4/2×2 Confusion Matrix + Care-Kosten-Kurve) und **Fehler-Inspektor** (False Negatives zuerst).
+Das Dashboard liest `../runs/`, `../reports/`, `../splits/` und `../dataset_05/` direkt über die Vite-Dev-Middleware und führt in **6 Tabs** durch die gesamte Pipeline:
+1. **Kontext & Rohdaten** (EFC-Briefing, Klassenverteilung)
+2. **Daten-Audit & Cleaning** (`reports/issues.csv` & Cleaning-Strategien)
+3. **Embedding Label-Audit** (`reports/label_suspects.csv` prüfen; Entscheidungen speichern direkt in `splits/label_overrides.csv`)
+4. **Training & Run-Vergleich** (sortierbare Tabelle + Baseline-Diff auf `runs/`)
+5. **Evaluation & Thresholds** (4×4/2×2 Confusion Matrix + Care-Kosten-Kurve)
+6. **Fehler-Inspektor** (False Negatives & Fehlklassifikationen mit Bildvorschau)
+
+### 5. Phase 1: Audits bei Bedarf neu erzeugen (optional)
+Aktuelle Auswertungen liegen bereits in `reports/`. Zum Neu-Generieren (erfordert entpacktes `dataset_05/`):
+```powershell
+.\.venv\Scripts\python.exe -m efc.audit
+.\.venv\Scripts\python.exe -m efc.audit.gallery
+.\.venv\Scripts\python.exe -m efc.audit.label_audit --top 40
+```
