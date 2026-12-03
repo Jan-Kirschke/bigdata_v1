@@ -82,3 +82,10 @@ export interface LabelSuspectRow {
   min_all_dist: number;
   probs: Record<GarmentClass, number>;
 }
+
+export interface AuditIssueRow {
+  rel_path: string;
+  issue_type: string;
+  detail: string;
+}
+

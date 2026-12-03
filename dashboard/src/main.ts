@@ -1,5 +1,6 @@
 import "./style.css";
 import type {
+  AuditIssueRow,
   GarmentClass,
   LabelOverrideEntry,
   LabelSuspectRow,
@@ -11,7 +12,7 @@ import type {
   ThresholdPoint,
 } from "./types";
 
-type TabKey = "compare" | "sidebyside" | "errors" | "labelaudit";
+type TabKey = "overview" | "audit" | "labelaudit" | "compare" | "sidebyside" | "errors";
 type AuditFilter = "suspects" | "pending" | "confirmed" | "rejected" | "all";
 type SortField =
   | "run_id"
@@ -24,7 +25,7 @@ type SortField =
 const CLASSES: GarmentClass[] = ["blazer", "hoodie", "jacket", "other"];
 
 const state = {
-  tab: "compare" as TabKey,
+  tab: "overview" as TabKey,
   runs: [] as RunIndexEntry[],
   baselineId: "",
   filterText: "",
@@ -36,6 +37,12 @@ const state = {
   errorFilter: "fn_outerwear" as "fn_outerwear" | "fp_other" | "outerwear_class_confusion" | "all_errors",
   detailCache: new Map<string, RunDetail>(),
   predCache: new Map<string, PredictionRow[]>(),
+  contextLoaded: false,
+  readmeText: "",
+  reportMd: "",
+  issues: [] as AuditIssueRow[],
+  testCount: 0,
+  issueTypeFilter: "all",
   auditLoaded: false,
   auditLoadError: "",
   auditSuspects: [] as LabelSuspectRow[],
@@ -43,7 +50,7 @@ const state = {
   auditFilter: "suspects" as AuditFilter,
   auditClass: "all" as "all" | GarmentClass,
   auditSearch: "",
-  auditLimit: 60,
+  auditIndex: 0,
   auditSaveStatus: "",
   auditSaveIsError: false,
 };
@@ -125,6 +132,240 @@ function getMetricValue(r: RunIndexEntry, field: SortField): number | string {
   }
 }
 
+function explainBox(title: string, bodyHtml: string): string {
+  return `<div class="explain-box"><strong>${esc(title)}</strong><p>${bodyHtml}</p></div>`;
+}
+
+function nextStepNav(nextTab: TabKey, label: string): string {
+  return `<div class="step-nav"><button class="btn-next" data-goto-tab="${nextTab}">Weiter: ${esc(label)} →</button></div>`;
+}
+
+async function loadPipelineContext(): Promise<void> {
+  if (state.contextLoaded) return;
+  const [readmeRes, reportRes, issuesRes, testRes] = await Promise.all([
+    fetch("/dataset_05/README.txt"),
+    fetch("/reports/report.md"),
+    fetch("/reports/issues.csv"),
+    fetch("/splits/test.csv"),
+  ]);
+  state.readmeText = readmeRes.ok ? await readmeRes.text() : "dataset_05/README.txt nicht gefunden.";
+  state.reportMd = reportRes.ok ? await reportRes.text() : "";
+  if (issuesRes.ok) {
+    state.issues = parseCsvRows(await issuesRes.text())
+      .slice(1)
+      .filter((r) => r.length >= 2)
+      .map((r) => ({ rel_path: r[0] ?? "", issue_type: r[1] ?? "", detail: r[2] ?? "" }));
+  }
+  if (testRes.ok) {
+    state.testCount = Math.max(0, parseCsvRows(await testRes.text()).length - 1);
+  }
+  state.contextLoaded = true;
+}
+
+function parseClassCountsFromReport(md: string): Array<{ cls: string; total: number; valid: number; delta: string }> {
+  const rows: Array<{ cls: string; total: number; valid: number; delta: string }> = [];
+  for (const line of md.split(/\r?\n/)) {
+    const m = line.match(/^\|\s*`?(blazer|hoodie|jacket|other)`?\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*([^|]+)\|/);
+    if (m) rows.push({ cls: m[1], total: Number(m[2]), valid: Number(m[3]), delta: m[4].trim() });
+  }
+  return rows;
+}
+
+async function renderOverviewView(): Promise<string> {
+  await loadPipelineContext();
+  const classRows = parseClassCountsFromReport(state.reportMd);
+  const totalFiles = classRows.reduce((s, r) => s + r.total, 0);
+  const bestRun = [...state.runs].sort((a, b) => b.metrics.macro_f1 - a.metrics.macro_f1)[0];
+
+  const steps: Array<{ tab: TabKey; num: string; title: string; desc: string }> = [
+    { tab: "overview", num: "Schritt 1", title: "Kontext & Rohdaten", desc: "Aufgabe der Station RS-2, Fehlerkosten & Ausgangslage aus dataset_05/README.txt." },
+    { tab: "audit", num: "Schritt 2", title: "Daten-Audit & Cleaning", desc: "Fit-for-Training-Prüfung (JPG, Kanäle, Blank, MD5/dHash-Duplikate) & Leak-freier Split." },
+    { tab: "labelaudit", num: "Schritt 3", title: "Embedding Label-Audit", desc: "Frozen CNN + Out-of-Fold Score findet fehlbenannte Ordnerbilder ohne Test-Leakage." },
+    { tab: "compare", num: "Schritt 4", title: "Training & Run-Vergleich", desc: "Backbones, Losses, Augmentations & Sampler systematisch gegen die Baseline testen." },
+    { tab: "sidebyside", num: "Schritt 5", title: "Evaluation & Thresholds", desc: "4×4 & 2×2 Confusion-Matrix sowie Schwelle P(other) ≥ t für Kosten-Trade-off." },
+    { tab: "errors", num: "Schritt 6", title: "Fehler-Inspektor", desc: "Konkrete Test-Fehlklassifikationen (FN zuerst) visuell prüfen für nächste Iterationen." },
+  ];
+
+  return `
+    <section class="panel">
+      ${explainBox(
+        "Worum geht es in diesem Projekt? (Aufgabe aus dataset_05/README.txt)",
+        "An der Retourenstation <b>RS-2 (Bonn)</b> fotografiert eine feste Kamera zurückgesendete Kleidung. Ein Modell soll anhand eines Fotos entscheiden, ob der Artikel in die <b>Care-Line (bürsten/dampfen)</b> muss und zu welcher Klasse er gehört (<code>blazer</code>, <code>hoodie</code>, <code>jacket</code>) – alles andere ist <code>other</code>. <b>Wichtig:</b> Bevor trainiert wird, musste geprüft werden, ob die Rohdaten überhaupt trainierbar sind."
+      )}
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">False Negative (Outerwear → other)</div>
+          <div class="kpi-val" style="color:var(--bad)">Hohe Kosten</div>
+          <div class="kpi-sub">Zerknitterte Ware im Lager → Kundenbeschwerde</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">False Positive (other → Care-Line)</div>
+          <div class="kpi-val" style="color:var(--warn)">~3 Minuten</div>
+          <div class="kpi-sub">Niedrige Kosten (unnötiger Care-Line-Check)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Rohdaten gesamt / Test-Split</div>
+          <div class="kpi-val">${totalFiles || "904"} Bilder</div>
+          <div class="kpi-sub">Davon ${state.testCount || 161} fest in <code>splits/test.csv</code> eingefroren</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Aktuell bester Run (Macro-F1)</div>
+          <div class="kpi-val" style="color:var(--good)">${bestRun ? bestRun.metrics.macro_f1.toFixed(3) : "–"}</div>
+          <div class="kpi-sub">${bestRun ? `Outerwear-Recall ${(bestRun.metrics.outerwear_recall * 100).toFixed(1)}% (${esc(bestRun.config.backbone)})` : "Noch kein Run"}</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>Pipeline-Überblick (von links nach rechts durchklicken)</h3>
+      <div class="pipeline-flow">
+        ${steps
+          .map(
+            (s) => `
+          <button class="flow-step" data-goto-tab="${s.tab}">
+            <div class="flow-num">${s.num}</div>
+            <div class="flow-title">${esc(s.title)}</div>
+            <div class="flow-desc">${esc(s.desc)}</div>
+          </button>`
+          )
+          .join("")}
+      </div>
+    </section>
+
+    <div class="two-col">
+      <section class="panel">
+        <h3>Klassenverteilung vs. Stations-Notiz („~300 Fotos pro Klasse“)</h3>
+        <p style="font-size:12px;color:var(--muted)">Die Stations-Notiz versprach ~300 Fotos je Klasse. Das Audit zeigt jedoch starke Unwucht – besonders <code>hoodie</code> ist stark unterrepräsentiert (91 gültige JPGs) → deshalb später <code>weighted</code> Sampler &amp; gewichtete Losses.</p>
+        <table>
+          <thead><tr><th>Klasse</th><th class="num">Dateien</th><th class="num">Gültige .jpg</th><th class="num">Abweichung zu 300</th></tr></thead>
+          <tbody>
+            ${
+              classRows.length > 0
+                ? classRows
+                    .map(
+                      (r) =>
+                        `<tr><td><b>${esc(r.cls)}</b></td><td class="num">${r.total}</td><td class="num">${r.valid}</td><td class="num">${esc(r.delta)}</td></tr>`
+                    )
+                    .join("")
+                : `<tr><td colspan="4" class="empty">reports/report.md nicht geladen</td></tr>`
+            }
+          </tbody>
+        </table>
+      </section>
+      <section class="panel">
+        <h3>Original-Briefing: <code>dataset_05/README.txt</code></h3>
+        <p style="font-size:12px;color:var(--muted)">Hinweis aus „Image sources“: Bilder wurden von EFC u. a. <b>re-coloured</b> – daher testen wir im Training gezielt farb-robuste Augmentations (<code>color_robust</code>).</p>
+        <pre class="readme-box">${esc(state.readmeText)}</pre>
+      </section>
+    </div>
+    ${nextStepNav("audit", "2. Daten-Audit & Cleaning")}
+  `;
+}
+
+const ISSUE_EXPLANATIONS: Record<string, string> = {
+  near_dup_same_class: "Perceptual dHash identisch in gleicher Klasse → Risiko für Train/Test-Leakage ohne Group-Split.",
+  exact_dup_same_class: "Byte-identisches Bild (gleiche MD5) → würde Trainings-Gewichte verzerren (mit dedupe_md5 entfernt).",
+  near_dup_cross_class: "Gleiches Motiv (dHash) in verschiedenen Ordnern → Label-Konflikt! Per group_id gekoppelt.",
+  non_rgb_channels: "4-Kanal-Bild (RGBA/CMYK) statt 3-Kanal RGB → im Dataset-Loader explizit zu RGB konvertiert.",
+  blank_image: "Fast komplett einfarbig/leer (sehr niedrige Standardabweichung) → unbrauchbar, mit clean_v2 gedroppt.",
+  low_resolution: "Sehr kleine Auflösung (z. B. 82×110) → optional per strict-Strategie filterbar.",
+  missing_eoi: "JPEG-Endmarker fehlt (abgeschnittene Datei) → mit corrupt-Filter gedroppt.",
+  pillow_decode_error: "Datei nicht dekodierbar → würde Training crashen, automatisch gedroppt.",
+  non_jpg_file: "Kein .jpg (z. B. .HEIC oder .DS_Store) → von Pipeline ausgeschlossen.",
+  root_unexpected_file: "Unerwartete Systemdatei (.DS_Store) im Dataset-Root → beim Einlesen ignoriert.",
+};
+
+async function renderAuditView(): Promise<string> {
+  await loadPipelineContext();
+  const counts = new Map<string, number>();
+  for (const row of state.issues) {
+    counts.set(row.issue_type, (counts.get(row.issue_type) ?? 0) + 1);
+  }
+  const typesSorted = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  const filteredIssues =
+    state.issueTypeFilter === "all"
+      ? state.issues
+      : state.issues.filter((i) => i.issue_type === state.issueTypeFilter);
+
+  return `
+    <section class="panel">
+      ${explainBox(
+        "Phase 1 & 2: Warum erst prüfen & bereinigen, bevor ein Modell trainiert wird?",
+        "Rohe Ordnerbilder enthalten korrupte Dateien (.HEIC, abgeschnittene JPEGs), leere Bilder, 4-Kanal-Bilder und exakte/nahe Duplikate. Würde man direkt splitten, könnten identische Bilder gleichzeitig im Training und im Test landen (<b>Data Leakage</b>). Deshalb baut Phase 2 zuerst ein Manifest mit <code>MD5</code> + <code>dHash</code>, fasst Duplikate per Union-Find zu einer gemeinsamen <code>group_id</code> zusammen und friert den Test-Split einmalig in <code>splits/test.csv</code> ein."
+      )}
+      <div class="two-col">
+        <div>
+          <h3>Gefundene Datenprobleme (<code>reports/issues.csv</code>: ${state.issues.length} Befunde)</h3>
+          <table>
+            <thead><tr><th>Befund-Typ</th><th class="num">Anzahl</th><th>Warum relevant &amp; Maßnahme</th></tr></thead>
+            <tbody>
+              ${typesSorted
+                .map(
+                  ([type, n]) => `
+                <tr>
+                  <td><code>${esc(type)}</code></td>
+                  <td class="num">${n}</td>
+                  <td style="font-size:12px;color:var(--muted)">${esc(ISSUE_EXPLANATIONS[type] ?? "Im Audit protokolliert.")}</td>
+                </tr>`
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+        <div>
+          <h3>Bereinigungs-Strategien (<code>src/efc/clean_split/cleaners.py</code>)</h3>
+          <table>
+            <thead><tr><th>Strategie</th><th>Enthaltene Filter-Schritte</th></tr></thead>
+            <tbody>
+              <tr><td><code>minimal</code></td><td>Drop Non-JPG &amp; korrupte JPEGs</td></tr>
+              <tr><td><code>dedupe_md5</code></td><td>+ exakte MD5-Duplikate entfernen (Baseline)</td></tr>
+              <tr><td><code>clean_v2</code></td><td>+ leere/einfarbige Bilder (<code>blank_image</code>) entfernen</td></tr>
+              <tr><td><code>dedupe_all</code></td><td>+ dHash-Near-Duplicates entfernen</td></tr>
+              <tr><td><code>strict</code></td><td>+ Low-Res (&lt; 200 px) entfernen</td></tr>
+            </tbody>
+          </table>
+          <p style="font-size:12px;color:var(--muted);margin-top:10px">Wichtig: Alle Strategien arbeiten <b>non-destruktiv</b> auf einem Manifest im Speicher – in <code>dataset_05/</code> wird keine einzige Originaldatei gelöscht oder verschoben.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="toolbar">
+        <h3 style="margin:0;margin-right:auto">Einzelbefunde durchsuchen</h3>
+        <label>
+          Befund-Typ filtern
+          <select id="issue-type-select">
+            <option value="all" ${state.issueTypeFilter === "all" ? "selected" : ""}>Alle (${state.issues.length})</option>
+            ${typesSorted.map(([t, n]) => `<option value="${esc(t)}" ${state.issueTypeFilter === t ? "selected" : ""}>${esc(t)} (${n})</option>`).join("")}
+          </select>
+        </label>
+      </div>
+      <div class="error-grid">
+        ${filteredIssues
+          .slice(0, 48)
+          .map((item) => {
+            const isJpg = item.rel_path.toLowerCase().endsWith(".jpg") && item.issue_type !== "pillow_decode_error";
+            return `
+            <article class="err-card">
+              ${
+                isJpg
+                  ? `<img src="/dataset_05/${encodeURI(item.rel_path)}" loading="lazy" alt="${esc(item.rel_path)}" />`
+                  : `<div class="empty" style="height:180px;display:flex;align-items:center;justify-content:center;background:#f1f5f9">Keine Bildvorschau<br/>(${esc(item.issue_type)})</div>`
+              }
+              <div class="err-body">
+                <span class="badge badge-fp">${esc(item.issue_type)}</span>
+                <div style="word-break:break-all;font-weight:600">${esc(item.rel_path)}</div>
+                <div style="color:var(--muted);margin-top:4px">${esc(item.detail)}</div>
+              </div>
+            </article>`;
+          })
+          .join("")}
+      </div>
+      ${nextStepNav("labelaudit", "3. Embedding Label-Audit")}
+    </section>
+  `;
+}
+
 function renderCompareView(): string {
   const q = state.filterText.trim().toLowerCase();
   const filtered = state.runs.filter((r) => {
@@ -145,6 +386,10 @@ function renderCompareView(): string {
 
   return `
     <section class="panel">
+      ${explainBox(
+        "Phase 3: Wie wurden die Modelle trainiert & verglichen?",
+        "Alle Runs nutzen denselben eingefrorenen Test-Split (<code>splits/test.csv</code>) für faire Vergleiche. Wir testen systematisch <b>Frozen Backbone vs. Fine-Tuning</b>, stärkere Architekturen (<code>resnet18</code> → <code>efficientnet_b0</code>), <code>weighted</code> Sampling (wegen nur 91 Hoodies), <code>color_robust</code> Augmentations (wegen EFC-Re-Colouring) sowie gewichtete Losses. Wichtigste Kennzahlen sind <b>Outerwear Recall</b> (verhindert Beschwerden) und <b>Care Cost</b>."
+      )}
       <div class="toolbar">
         <label>
           Filter (Run / Backbone / Loss / Clean)
@@ -194,6 +439,7 @@ function renderCompareView(): string {
           </tbody>
         </table>
       </div>
+      ${nextStepNav("sidebyside", "5. Evaluation & Thresholds")}
     </section>
   `;
 }
@@ -275,6 +521,10 @@ async function renderSideBySideView(): Promise<string> {
   const runB = state.runBId && state.runBId !== state.runAId ? await loadRunDetail(state.runBId) : undefined;
   return `
     <section class="panel">
+      ${explainBox(
+        "Phase 4: Warum reichen Accuracy und Standard-Schwelle (0.50) nicht aus?",
+        "Bei EFC RS-2 wiegt ein übersehenes Care-Line-Teil (<b>False Negative</b> → Kundenbeschwerde) viel schwerer als ein fälschlich geprüfter <code>other</code>-Artikel (<b>False Positive</b> → ~3 Min.). Deshalb betrachten wir neben der 4×4-Matrix auch die 2×2-Business-Sicht (<code>Outerwear vs. other</code>) und schieben die Entscheidungsschwelle <code>P(other) ≥ t</code> nach oben, bis der beste Kompromiss aus Recall und Care-Minuten erreicht ist."
+      )}
       <div class="toolbar">
         <label>
           Run A (Blau)
@@ -316,6 +566,7 @@ async function renderSideBySideView(): Promise<string> {
           </tbody>
         </table>
       </div>
+      ${nextStepNav("errors", "6. Fehler-Inspektor")}
     </section>
   `;
 }
@@ -342,6 +593,10 @@ async function renderErrorsView(): Promise<string> {
 
   return `
     <section class="panel">
+      ${explainBox(
+        "Schritt 6: Fehler-Inspektor (Test-Set) – Was lernt das Team aus Fehlern?",
+        "Hier sehen wir jede konkrete Fehlklassifikation auf dem Test-Split, sortiert nach Geschäftskosten: <b>False Negatives</b> zuerst (Outerwear fälschlich als <code>other</code> → Beschwerde), dann <b>False Positives</b> (~3 Min. Care-Aufwand) und schließlich Verwechslungen innerhalb der Care-Line (<code>blazer ↔ jacket ↔ hoodie</code>)."
+      )}
       <div class="toolbar">
         <label>
           Run auswählen
@@ -544,10 +799,88 @@ async function renderLabelAuditView(): Promise<string> {
     return true;
   });
 
-  const shown = filtered.slice(0, state.auditLimit);
+  if (filtered.length === 0) {
+    state.auditIndex = 0;
+  } else if (state.auditIndex >= filtered.length) {
+    state.auditIndex = filtered.length - 1;
+  } else if (state.auditIndex < 0) {
+    state.auditIndex = 0;
+  }
+  const current = filtered[state.auditIndex];
+
+  const renderSingleCard = (row: LabelSuspectRow) => {
+    const ov = state.overrides.get(row.rel_path);
+    const cardCls =
+      ov?.action === "relabel"
+        ? "decided-relabel"
+        : ov?.action === "drop"
+          ? "decided-drop"
+          : ov?.action === "keep"
+            ? "decided-keep"
+            : "";
+    const statusBadge =
+      ov?.action === "relabel"
+        ? `<span class="badge badge-ok">✓ Bestätigt → ${esc(ov.corrected_label)}</span>`
+        : ov?.action === "drop"
+          ? `<span class="badge badge-fn">Drop (aussortiert)</span>`
+          : ov?.action === "keep"
+            ? `<span class="badge badge-keep">✗ Widerlegt (bleibt ${esc(row.folder_label)})</span>`
+            : row.mismatch_score > 0
+              ? `<span class="badge badge-fp">#${row.rank} ${esc(row.folder_label)} → ${esc(row.suggested_label)} (${row.mismatch_score >= 0 ? "+" : ""}${row.mismatch_score.toFixed(2)})</span>`
+              : `<span class="badge badge-conf">#${row.rank} ${esc(row.folder_label)} (dist=${row.min_all_dist.toFixed(2)})</span>`;
+
+    const confirmActive = ov?.action === "relabel" && ov.corrected_label === row.suggested_label;
+    const rejectActive = ov?.action === "keep";
+    const dropActive = ov?.action === "drop";
+    return `
+      <div class="audit-single-nav">
+        <button id="audit-prev" class="btn-sm" ${state.auditIndex <= 0 ? "disabled" : ""}>← Vorheriger</button>
+        <span style="font-size:13px;color:var(--muted)">Artikel <b>${state.auditIndex + 1}</b> von <b>${filtered.length}</b> (Audit-Rang #${row.rank})</span>
+        <button id="audit-next" class="btn-sm" ${state.auditIndex >= filtered.length - 1 ? "disabled" : ""}>Nächster →</button>
+      </div>
+      <article class="audit-single-card ${cardCls}" data-rel="${esc(row.rel_path)}">
+        <img src="/dataset_05/${encodeURI(row.rel_path)}" alt="${esc(row.rel_path)}" />
+        <div>
+          ${statusBadge}
+          <h3 style="margin:6px 0;word-break:break-all">${esc(row.rel_path)}</h3>
+          <p style="margin:0 0 12px;color:var(--muted)">
+            Aktueller Ordner: <b>${row.folder_label}</b> · Modell-Vorschlag: <b>${row.suggested_label}</b> ·
+            Mismatch-Score: <b>${row.mismatch_score >= 0 ? "+" : ""}${row.mismatch_score.toFixed(3)}</b> ·
+            Outlier-Distanz: <b>${row.min_all_dist.toFixed(3)}</b>
+          </p>
+          ${CLASSES.map(
+            (c) => `
+            <div class="prob-row" style="font-size:13px;margin-top:6px">
+              <span style="width:58px">${c}</span>
+              <div class="prob-bar-wrap" style="height:9px"><div class="prob-bar" style="width:${(row.probs[c] * 100).toFixed(0)}%"></div></div>
+              <span style="width:44px;text-align:right">${(row.probs[c] * 100).toFixed(1)}%</span>
+            </div>
+          `
+          ).join("")}
+          <div class="audit-actions" style="margin-top:14px">
+            <button class="btn-sm btn-confirm ${confirmActive ? "active" : ""}" data-act="confirm" data-rel="${esc(row.rel_path)}" data-target="${esc(row.suggested_label)}">✓ Bestätigen (${esc(row.suggested_label)})</button>
+            <button class="btn-sm btn-reject ${rejectActive ? "active" : ""}" data-act="reject" data-rel="${esc(row.rel_path)}" data-folder="${esc(row.folder_label)}">✗ Widerlegen</button>
+            <button class="btn-sm btn-drop ${dropActive ? "active" : ""}" data-act="drop" data-rel="${esc(row.rel_path)}">Drop</button>
+            ${ov ? `<button class="btn-sm" data-act="reset" data-rel="${esc(row.rel_path)}">Reset</button>` : ""}
+          </div>
+          <select class="audit-select" style="max-width:260px;margin-top:10px" data-rel-select="${esc(row.rel_path)}">
+            <option value="">Andere Klasse wählen…</option>
+            ${CLASSES.map(
+              (c) =>
+                `<option value="${c}" ${ov?.action === "relabel" && ov.corrected_label === c ? "selected" : ""}>Relabel → ${c}</option>`
+            ).join("")}
+          </select>
+        </div>
+      </article>
+    `;
+  };
 
   return `
     <section class="panel">
+      ${explainBox(
+        "Schritt 3: Smart Label-Audit mit Frozen CNN Embeddings (nur Train/Val)",
+        "<b>Warum?</b> Stations-Mitarbeitende haben Ordner von Hand sortiert – Fehl-Labels verwirren das Training. <b>Wie?</b> Ein vortrainiertes <code>efficientnet_b0</code> (ohne Training, Head entfernt) liefert L2-normierte Feature-Vektoren (Embeddings). Über 5-fach <code>StratifiedGroupKFold</code> (gruppiert nach <code>group_id</code>) schätzt eine <code>LogisticRegression</code> Out-of-Fold-Wahrscheinlichkeiten; dazu messen wir die Cosinus-Distanz zu den Klassen-Zentroiden. Der Test-Split bleibt ausgeblendet, Entscheidungen landen sicher in <code>splits/label_overrides.csv</code>."
+      )}
       <div class="audit-summary">
         <div>
           <strong>TR/VL gesamt:</strong> ${allTrVl.length} (eingefrorener <code>splits/test.csv</code> ausgeblendet) ·
@@ -582,76 +915,8 @@ async function renderLabelAuditView(): Promise<string> {
         </label>
       </div>
 
-      ${
-        shown.length === 0
-          ? `<div class="empty">Keine TR/VL-Kandidaten für diesen Filter.</div>`
-          : `<div class="error-grid">
-              ${shown
-                .map((row) => {
-                  const ov = state.overrides.get(row.rel_path);
-                  const cardCls =
-                    ov?.action === "relabel"
-                      ? "decided-relabel"
-                      : ov?.action === "drop"
-                        ? "decided-drop"
-                        : ov?.action === "keep"
-                          ? "decided-keep"
-                          : "";
-                  const statusBadge =
-                    ov?.action === "relabel"
-                      ? `<span class="badge badge-ok">✓ Bestätigt → ${esc(ov.corrected_label)}</span>`
-                      : ov?.action === "drop"
-                        ? `<span class="badge badge-fn">Drop (aussortiert)</span>`
-                        : ov?.action === "keep"
-                          ? `<span class="badge badge-keep">✗ Widerlegt (bleibt ${esc(row.folder_label)})</span>`
-                          : row.mismatch_score > 0
-                            ? `<span class="badge badge-fp">#${row.rank} ${esc(row.folder_label)} → ${esc(row.suggested_label)} (${row.mismatch_score >= 0 ? "+" : ""}${row.mismatch_score.toFixed(2)})</span>`
-                            : `<span class="badge badge-conf">#${row.rank} ${esc(row.folder_label)} (dist=${row.min_all_dist.toFixed(2)})</span>`;
-
-                  const confirmActive = ov?.action === "relabel" && ov.corrected_label === row.suggested_label;
-                  const rejectActive = ov?.action === "keep";
-                  const dropActive = ov?.action === "drop";
-                  return `
-                    <article class="err-card ${cardCls}" data-rel="${esc(row.rel_path)}">
-                      <img src="/dataset_05/${encodeURI(row.rel_path)}" loading="lazy" alt="${esc(row.rel_path)}" />
-                      <div class="err-body">
-                        ${statusBadge}
-                        <div style="word-break:break-all;font-weight:600">${esc(row.rel_path)}</div>
-                        <div style="margin:3px 0;color:var(--muted)">Ordner: <b>${row.folder_label}</b> · Vorschlag: <b>${row.suggested_label}</b></div>
-                        ${CLASSES.map(
-                          (c) => `
-                          <div class="prob-row">
-                            <span style="width:46px">${c}</span>
-                            <div class="prob-bar-wrap"><div class="prob-bar" style="width:${(row.probs[c] * 100).toFixed(0)}%"></div></div>
-                            <span style="width:36px;text-align:right">${(row.probs[c] * 100).toFixed(0)}%</span>
-                          </div>
-                        `
-                        ).join("")}
-                        <div class="audit-actions">
-                          <button class="btn-sm btn-confirm ${confirmActive ? "active" : ""}" data-act="confirm" data-rel="${esc(row.rel_path)}" data-target="${esc(row.suggested_label)}">✓ Bestätigen (${esc(row.suggested_label)})</button>
-                          <button class="btn-sm btn-reject ${rejectActive ? "active" : ""}" data-act="reject" data-rel="${esc(row.rel_path)}" data-folder="${esc(row.folder_label)}">✗ Widerlegen</button>
-                          <button class="btn-sm btn-drop ${dropActive ? "active" : ""}" data-act="drop" data-rel="${esc(row.rel_path)}">Drop</button>
-                          ${ov ? `<button class="btn-sm" data-act="reset" data-rel="${esc(row.rel_path)}">Reset</button>` : ""}
-                        </div>
-                        <select class="audit-select" data-rel-select="${esc(row.rel_path)}">
-                          <option value="">Andere Klasse wählen…</option>
-                          ${CLASSES.map(
-                            (c) =>
-                              `<option value="${c}" ${ov?.action === "relabel" && ov.corrected_label === c ? "selected" : ""}>Relabel → ${c}</option>`
-                          ).join("")}
-                        </select>
-                      </div>
-                    </article>
-                  `;
-                })
-                .join("")}
-            </div>`
-      }
-      ${
-        filtered.length > shown.length
-          ? `<div style="text-align:center;margin-top:14px"><button id="audit-load-more" class="btn-sm">Mehr anzeigen (${shown.length} / ${filtered.length})</button></div>`
-          : ""
-      }
+      ${current ? renderSingleCard(current) : `<div class="empty">Keine TR/VL-Kandidaten für diesen Filter.</div>`}
+      ${nextStepNav("compare", "4. Training & Run-Vergleich")}
     </section>
   `;
 }
@@ -663,25 +928,39 @@ async function render(): Promise<void> {
     btn.classList.toggle("active", btn.dataset.tab === state.tab);
   });
 
+  if (state.tab === "overview") {
+    app.innerHTML = await renderOverviewView();
+    return;
+  }
+
+  if (state.tab === "audit") {
+    app.innerHTML = await renderAuditView();
+    document.getElementById("issue-type-select")?.addEventListener("change", (e) => {
+      state.issueTypeFilter = (e.target as HTMLSelectElement).value;
+      void render();
+    });
+    return;
+  }
+
   if (state.tab === "labelaudit") {
     app.innerHTML = await renderLabelAuditView();
     document.querySelectorAll<HTMLButtonElement>("#audit-filter-pills button").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.auditFilter = btn.dataset.af as AuditFilter;
-        state.auditLimit = 60;
+        state.auditIndex = 0;
         void render();
       });
     });
     document.getElementById("audit-class-select")?.addEventListener("change", (e) => {
       state.auditClass = (e.target as HTMLSelectElement).value as "all" | GarmentClass;
-      state.auditLimit = 60;
+      state.auditIndex = 0;
       void render();
     });
     const searchEl = document.getElementById("audit-search-input") as HTMLInputElement | null;
     searchEl?.addEventListener("input", () => {
       const pos = searchEl.selectionStart ?? searchEl.value.length;
       state.auditSearch = searchEl.value;
-      state.auditLimit = 60;
+      state.auditIndex = 0;
       void render().then(() => {
         const next = document.getElementById("audit-search-input") as HTMLInputElement | null;
         if (next) {
@@ -690,8 +969,12 @@ async function render(): Promise<void> {
         }
       });
     });
-    document.getElementById("audit-load-more")?.addEventListener("click", () => {
-      state.auditLimit += 60;
+    document.getElementById("audit-prev")?.addEventListener("click", () => {
+      state.auditIndex = Math.max(0, state.auditIndex - 1);
+      void render();
+    });
+    document.getElementById("audit-next")?.addEventListener("click", () => {
+      state.auditIndex += 1;
       void render();
     });
     document.getElementById("audit-export-csv")?.addEventListener("click", () => {
@@ -719,6 +1002,9 @@ async function render(): Promise<void> {
         } else if (act === "reset") {
           state.overrides.delete(rel);
         }
+        if (act !== "reset" && state.auditFilter !== "pending") {
+          state.auditIndex += 1;
+        }
         void persistOverrides().then(() => render());
       });
     });
@@ -728,6 +1014,9 @@ async function render(): Promise<void> {
         const target = sel.value as GarmentClass | "";
         if (!rel || !target) return;
         state.overrides.set(rel, { rel_path: rel, corrected_label: target, action: "relabel", note: "dashboard manual" });
+        if (state.auditFilter !== "pending") {
+          state.auditIndex += 1;
+        }
         void persistOverrides().then(() => render());
       });
     });
@@ -799,6 +1088,14 @@ async function init(): Promise<void> {
       state.tab = btn.dataset.tab as TabKey;
       void render();
     });
+  });
+  document.getElementById("app")?.addEventListener("click", (e) => {
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-goto-tab]");
+    const nextTab = btn?.dataset.gotoTab as TabKey | undefined;
+    if (!nextTab) return;
+    state.tab = nextTab;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    void render();
   });
 
   try {

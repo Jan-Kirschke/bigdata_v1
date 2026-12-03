@@ -3,19 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>EFC RS-2 · Run Comparison Dashboard</title>
+    <title>EFC RS-2 · Pipeline Story &amp; Dashboard</title>
   </head>
   <body>
     <header class="topbar">
       <div>
-        <h1>EFC RS-2 · Garment Pipeline Dashboard</h1>
-        <p class="subtitle">Asymmetrische Kosten: FN (Outerwear → other) = Kundenbeschwerde · FP (other → Care-Line) = ~3 Min.</p>
+        <h1>EFC RS-2 · Garment Classification Pipeline</h1>
+        <p class="subtitle">Von Rohdaten zur Care-Line-Entscheidung · FN (Outerwear → other) = Beschwerde · FP (other → Care-Line) = ~3 Min.</p>
       </div>
       <nav class="tabs" id="nav-tabs">
-        <button data-tab="compare" class="active">Run-Vergleich</button>
-        <button data-tab="sidebyside">Side-by-Side &amp; Thresholds</button>
-        <button data-tab="errors">Fehler-Inspektor</button>
-        <button data-tab="labelaudit">Label-Audit (TR/VL)</button>
+        <button data-tab="overview" class="active">1. Kontext &amp; Rohdaten</button>
+        <button data-tab="audit">2. Daten-Audit &amp; Cleaning</button>
+        <button data-tab="labelaudit">3. Embedding Label-Audit</button>
+        <button data-tab="compare">4. Training &amp; Run-Vergleich</button>
+        <button data-tab="sidebyside">5. Evaluation &amp; Thresholds</button>
+        <button data-tab="errors">6. Fehler-Inspektor</button>
       </nav>
     </header>
     <main id="app" class="container">Lade Runs...</main>

@@ -25,6 +25,7 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--threshold", type=float, default=0.50)
     parser.add_argument("--freeze-backbone", action="store_true")
+    parser.add_argument("--overrides", type=Path, default=None)
     args = parser.parse_args()
 
     cfg = RunConfig(
@@ -38,6 +39,7 @@ def main() -> None:
         batch_size=args.batch_size,
         other_threshold=args.threshold,
         freeze_backbone=args.freeze_backbone,
+        label_overrides_csv=args.overrides,
     )
     run_pipeline(cfg)
 

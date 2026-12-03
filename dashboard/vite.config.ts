@@ -85,9 +85,11 @@ function createStaticMountMiddleware(): Connect.NextHandleFunction {
           ? "application/json"
           : ext === ".csv"
             ? "text/csv; charset=utf-8"
-            : ext === ".jpg" || ext === ".jpeg"
-              ? "image/jpeg"
-              : "application/octet-stream";
+            : ext === ".txt" || ext === ".md"
+              ? "text/plain; charset=utf-8"
+              : ext === ".jpg" || ext === ".jpeg"
+                ? "image/jpeg"
+                : "application/octet-stream";
       res.setHeader("Content-Type", mime);
       fs.createReadStream(target).pipe(res);
       return;
